@@ -1,4 +1,3 @@
-"""Read-only conversion of normalized ELM report data into SRAC interchange JSON."""
+"""Read-only conversion and normalization of DOORS Next Reportable REST data."""
 
-__version__ = "0.2.0"
-
+__version__ = "0.4.0"

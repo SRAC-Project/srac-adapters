@@ -4,17 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "doors-next-srac-exporter"
-version = "0.2.0"
-description = "Read-only SRAC reference exporter for normalized DOORS Next Reportable REST output"
+version = "0.4.0"
+description = "Read-only SRAC exporter with bounded DOORS Next Reportable REST capture and configurable XML normalization"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 
+[project.optional-dependencies]
+elm = ["elmclient>=0.40.1"]
+
 [project.scripts]
 doors-srac-export = "doors_srac_exporter.cli:main"
+doors-srac-fetch = "doors_srac_exporter.live_reportable_rest:main"
+doors-srac-normalize-xml = "doors_srac_exporter.xml_normalizer:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-

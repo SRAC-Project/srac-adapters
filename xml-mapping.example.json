@@ -1,0 +1,31 @@
+{
+  "liveReportableRest": {
+    "expectedConfigurationUri": "https://elm.example.com/gc/configuration/REPLACE_ME"
+  },
+  "xmlMapping": {
+    "recordPath": ".//artifact",
+    "configurationUri": ".//configuration/uri",
+    "configurationName": ".//configuration/name",
+    "fields": {
+      "id": "identifier",
+      "url": "resource",
+      "title": "title",
+      "revision": "revision",
+      "projectArea": "projectArea",
+      "safetyRelevance": "safetyRelevance",
+      "classificationScheme": "classificationScheme",
+      "classificationValue": "classificationValue",
+      "decisionStatus": "decisionStatus",
+      "rationale": "rationale",
+      "reviewedBy": "reviewedBy",
+      "reviewedAt": "reviewedAt"
+    },
+    "links": {
+      "recordPath": "links/link",
+      "fields": {
+        "type": "type",
+        "url": "url"
+      }
+    }
+  }
+}

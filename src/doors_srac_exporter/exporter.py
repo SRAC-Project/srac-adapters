@@ -173,7 +173,7 @@ def export_document(config: dict[str, Any], response: dict[str, Any]) -> dict[st
         "schema": "https://example.org/srac/interchange/v0.1",
         "generatedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "exporter": config.get(
-            "exporter", {"name": "doors-next-srac-exporter", "version": "0.2.0"}
+            "exporter", {"name": "doors-next-srac-exporter", "version": "0.4.0"}
         ),
         "product": product,
         "component": component,

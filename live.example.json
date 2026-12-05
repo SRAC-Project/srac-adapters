@@ -1,0 +1,15 @@
+{
+  "liveReportableRest": {
+    "baseUrl": "https://elm.example.com",
+    "jtsContext": "jts",
+    "rmContext": "rm",
+    "requestPath": "/REPLACE_WITH_VERIFIED_REPORTABLE_REST_QUERY",
+    "expectedConfigurationUri": "https://elm.example.com/gc/configuration/REPLACE_ME",
+    "verifyTls": true,
+    "allowInsecureHttp": false,
+    "maxPages": 5,
+    "pageDelaySeconds": 1.0,
+    "usernameEnv": "ELM_USERNAME",
+    "passwordEnv": "ELM_PASSWORD"
+  }
+}
