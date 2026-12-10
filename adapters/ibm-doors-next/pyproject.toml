@@ -10,7 +10,7 @@ requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 
 [project.optional-dependencies]
-elm = ["elmclient>=0.40.1"]
+elm = ["elmclient>=0.40.1", "lxml"]
 
 [project.scripts]
 doors-srac-export = "doors_srac_exporter.cli:main"

@@ -16,7 +16,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urljoin
-from xml.etree import ElementTree as ET
 
 
 CAPTURE_FORMAT = "doors-next-srac-raw-capture/0.1"
@@ -74,13 +73,6 @@ def validate_live_config(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _next_href(xml_bytes: bytes) -> str | None:
-    try:
-        return ET.fromstring(xml_bytes).attrib.get("href")
-    except ET.ParseError as exc:
-        raise LiveFetchError(f"Reportable REST returned invalid XML: {exc}") from exc
-
-
 def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]:
     """Fetch bounded raw XML pages using elmclient; performs GET requests only."""
     settings = validate_live_config(config)
@@ -90,6 +82,7 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
         raise LiveFetchError("Capture output directory must be empty; use a fresh directory for each run")
     try:
         import elmclient.server as elmserver
+        from lxml import etree
     except ImportError as exc:
         raise LiveFetchError("Install live support with: pip install '.[elm]'") from exc
 
@@ -128,7 +121,8 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
             remove_headers=["net.jazz.jfs.owning-context"],
             intent="Read-only SRAC evidence extraction",
         )
-        xml_bytes = ET.tostring(result.getroot(), encoding="utf-8", xml_declaration=True)
+        root = result.getroot()
+        xml_bytes = etree.tostring(root, encoding="utf-8", xml_declaration=True)
         filename = f"page-{number:03d}.xml"
         with (destination / filename).open("xb") as page_file:
             page_file.write(xml_bytes)
@@ -138,7 +132,7 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
             "bytes": len(xml_bytes),
             "requestUrl": next_url,
         })
-        href = _next_href(xml_bytes)
+        href = root.get("href")
         next_url = urljoin(next_url, href) if href else None
         if next_url and number < settings["maxPages"]:
             time.sleep(settings["pageDelaySeconds"])
