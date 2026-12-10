@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "srac-jira-evidence-exporter"
+version = "0.1.0"
+description = "Read-only Jira Cloud evidence exporter for SRAC evaluation"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["requests>=2.31,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9", "responses>=0.25,<1"]
+
+[project.scripts]
+srac-jira-export = "srac_jira.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
