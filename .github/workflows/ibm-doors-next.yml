@@ -1,4 +1,4 @@
-name: Test
+name: IBM DOORS Next adapter tests
 
 on:
   push:
@@ -10,6 +10,9 @@ permissions:
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: adapters/ibm-doors-next
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
