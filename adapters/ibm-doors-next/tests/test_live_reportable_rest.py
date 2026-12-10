@@ -1,6 +1,8 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from doors_srac_exporter.live_reportable_rest import LiveFetchError, validate_live_config
+from doors_srac_exporter.live_reportable_rest import LiveFetchError, fetch_live, validate_live_config
 
 
 class LiveConfigTests(unittest.TestCase):
@@ -43,6 +45,14 @@ class LiveConfigTests(unittest.TestCase):
         del self.config["liveReportableRest"]["expectedConfigurationUri"]
         with self.assertRaises(LiveFetchError):
             validate_live_config(self.config)
+
+    def test_capture_requires_empty_output_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            existing_page = Path(directory) / "page-001.xml"
+            existing_page.write_bytes(b"previous capture")
+            with self.assertRaisesRegex(LiveFetchError, "output directory must be empty"):
+                fetch_live(self.config, directory)
+            self.assertEqual(existing_page.read_bytes(), b"previous capture")
 
 
 if __name__ == "__main__":

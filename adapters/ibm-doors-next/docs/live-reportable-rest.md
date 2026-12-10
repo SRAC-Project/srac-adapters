@@ -32,9 +32,11 @@ Run:
 doors-srac-fetch --config live.local.json --output-dir capture/
 ```
 
-The output contains page-001.xml, subsequent pages, and manifest.json. Each
-page has a SHA-256 digest. Relative paging links are resolved against the
-current page and cross-origin links are rejected.
+Use a fresh or empty output directory for each run. The output contains
+`page-001.xml`, any subsequent pages, and `manifest.json`. The manifest records
+each page's byte count and SHA-256 digest and whether capture stopped at the
+page limit. Relative paging links are resolved against the current page and
+cross-origin links are rejected.
 
 ## Next step
 

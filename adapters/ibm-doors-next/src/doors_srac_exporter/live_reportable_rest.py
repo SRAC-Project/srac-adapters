@@ -19,6 +19,9 @@ from urllib.parse import urlparse, urljoin
 from xml.etree import ElementTree as ET
 
 
+CAPTURE_FORMAT = "doors-next-srac-raw-capture/0.1"
+
+
 class LiveFetchError(ValueError):
     """Invalid or unsafe live retrieval configuration."""
 
@@ -81,6 +84,10 @@ def _next_href(xml_bytes: bytes) -> str | None:
 def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]:
     """Fetch bounded raw XML pages using elmclient; performs GET requests only."""
     settings = validate_live_config(config)
+    destination = Path(output_dir)
+    destination.mkdir(parents=True, exist_ok=True)
+    if any(destination.iterdir()):
+        raise LiveFetchError("Capture output directory must be empty; use a fresh directory for each run")
     try:
         import elmclient.server as elmserver
     except ImportError as exc:
@@ -106,8 +113,6 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
         raise LiveFetchError("Configured RM application does not report Reportable REST support")
 
     first_url = rm_app.reluri(rm_app.reportablerest_baseurl + settings["requestPath"])
-    destination = Path(output_dir)
-    destination.mkdir(parents=True, exist_ok=True)
     pages: list[dict[str, Any]] = []
     # elmclient may return an application-relative URI; normalize it before
     # applying the cross-origin paging guard.
@@ -125,7 +130,8 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
         )
         xml_bytes = ET.tostring(result.getroot(), encoding="utf-8", xml_declaration=True)
         filename = f"page-{number:03d}.xml"
-        (destination / filename).write_bytes(xml_bytes)
+        with (destination / filename).open("xb") as page_file:
+            page_file.write(xml_bytes)
         pages.append({
             "file": filename,
             "sha256": hashlib.sha256(xml_bytes).hexdigest(),
@@ -140,7 +146,7 @@ def fetch_live(config: dict[str, Any], output_dir: str | Path) -> dict[str, Any]
     if not pages:
         raise LiveFetchError("Reportable REST returned no pages")
     manifest = {
-        "format": "doors-next-srac-raw-capture/0.1",
+        "format": CAPTURE_FORMAT,
         "capturedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "sourceSystem": "IBM Engineering Requirements Management DOORS Next",
         "interface": "Reportable REST",
@@ -172,8 +178,11 @@ def main() -> int:
     parser.add_argument("--config", required=True)
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
-    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    manifest = fetch_live(config, args.output_dir)
+    try:
+        config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+        manifest = fetch_live(config, args.output_dir)
+    except (OSError, json.JSONDecodeError, LiveFetchError) as error:
+        parser.error(str(error))
     print(f"Captured {manifest['pagesRetrieved']} page(s) to {args.output_dir}")
     print("Configuration verification remains pending until response mapping.")
     return 0
