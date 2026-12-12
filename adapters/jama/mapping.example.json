@@ -1,0 +1,10 @@
+{
+  "itemTypes": {"24": "Requirement", "25": "Hazard"},
+  "fields": {
+    "safetyRelevance": "safety_relevance",
+    "safetyClass": "safety_class",
+    "riskClassification": "risk_classification",
+    "componentId": "component_id",
+    "approvalState": "approval_state"
+  }
+}

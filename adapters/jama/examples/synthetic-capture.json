@@ -1,0 +1,19 @@
+{
+  "project": {"id": 1, "fields": {"name": "Synthetic safety example"}},
+  "baseline": null,
+  "items": [
+    {"id": 101, "project": 1, "itemType": 24, "documentKey": "DEMO-REQ-1", "version": 2,
+     "fields": {"name": "Synthetic shutdown requirement", "safety_relevance": false,
+                "safety_class": "ASIL-B", "component_id": "demo-controller"}},
+    {"id": 102, "project": 1, "itemType": 25, "documentKey": "DEMO-HAZ-1", "version": 1,
+     "fields": {"name": "Synthetic unintended motion hazard", "risk_classification": "high"}}
+  ],
+  "relationships": {
+    "101": {"upstream": [{"id": 501, "fromItem": 102, "toItem": 101, "relationshipType": 3}], "downstream": []},
+    "102": {"upstream": [], "downstream": [{"id": 501, "fromItem": 102, "toItem": 101, "relationshipType": 3}]}
+  },
+  "itemTypes": [
+    {"id": 24, "typeKey": "REQ", "fields": [{"name": "safety_relevance", "fieldType": "BOOLEAN"}]},
+    {"id": 25, "typeKey": "HAZ", "fields": [{"name": "risk_classification", "fieldType": "STRING"}]}
+  ]
+}
