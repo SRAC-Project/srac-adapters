@@ -1,0 +1,12 @@
+{
+  "objectTypes": {
+    "_goal_type": {
+      "role": "safety-goal",
+      "fields": {"safetyClass": "_goal_asil"}
+    },
+    "_requirement_type": {
+      "role": "safety-requirement",
+      "fields": {"safetyRelevance": "_req_relevance", "decisionStatus": "_req_review"}
+    }
+  }
+}

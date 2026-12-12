@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "srac-ansys-medini"
+version = "0.1.0"
+description = "Read-only SRAC evidence adapter for Ansys medini analyze ReqIF exports"
+requires-python = ">=3.10"
+
+[project.scripts]
+srac-medini = "srac_medini.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

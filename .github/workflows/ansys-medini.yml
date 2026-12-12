@@ -1,0 +1,25 @@
+name: Ansys medini adapter tests
+on:
+  push:
+    paths: ['adapters/ansys-medini/**', '.github/workflows/ansys-medini.yml']
+  pull_request:
+    paths: ['adapters/ansys-medini/**', '.github/workflows/ansys-medini.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ['3.10', '3.12', '3.13']
+    defaults:
+      run:
+        working-directory: adapters/ansys-medini
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -v
+      - run: srac-medini --input examples/synthetic.reqif --mapping mapping.example.json --source-kind synthetic --output /tmp/medini-evidence.json
