@@ -7,7 +7,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any
 
 
 class GitHubAPIError(RuntimeError):
@@ -25,7 +24,7 @@ class GitHubClient:
         self.poll_interval = poll_interval
         self.max_polls = max_polls
 
-    def _request(self, url: str, accept: str = "application/vnd.github+json") -> tuple[int, Any, dict]:
+    def _request(self, url: str, accept: str = "application/vnd.github+json") -> tuple[int, object, dict]:
         headers = {
             "Accept": accept,
             "X-GitHub-Api-Version": "2026-03-10",
@@ -60,7 +59,7 @@ class GitHubClient:
                     continue
         raise GitHubAPIError(f"GitHub API request failed: {last_error}") from last_error
 
-    def get_json(self, path_or_url: str) -> Any:
+    def get_json(self, path_or_url: str) -> object:
         url = path_or_url if path_or_url.startswith("https://") else self.api_url + path_or_url
         status, payload, _ = self._request(url)
         if status != 200:
@@ -74,7 +73,10 @@ class GitHubClient:
         items: list[dict] = []
         page = 1
         while True:
-            query = urllib.parse.urlencode({"per_page": 100, "page": page, "state": state})
+            params = {"per_page": 100, "page": page}
+            if state != "all":
+                params["state"] = state
+            query = urllib.parse.urlencode(params)
             payload = self.get_json(f"/repos/{owner}/{repo}/dependabot/alerts?{query}")
             if not isinstance(payload, list):
                 raise GitHubAPIError("Dependabot alerts response was not a JSON array")
@@ -95,7 +97,6 @@ class GitHubClient:
                 time.sleep(self.poll_interval)
                 continue
             if status == 200 and isinstance(payload, dict):
-                # Some deployments wrap the SPDX document in {sbom: ...}.
                 return payload.get("sbom", payload)
             if status == 200 and isinstance(payload, bytes):
                 try:
