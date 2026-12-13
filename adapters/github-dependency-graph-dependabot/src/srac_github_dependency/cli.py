@@ -282,7 +282,8 @@ def demo(output: str) -> Path:
     coverage = {
         "status": "synthetic", "repository": "example/synthetic-control", "capturedAt": captured,
         "sources": {"repositoryMetadata": "synthetic", "dependencyGraphSbom": "synthetic",
-                    "dependabotAlerts": "synthetic", "sracAssertionImport": "synthetic"},
+                    "dependabotAlerts": "synthetic", "sracAssertionImport": "synthetic",
+                    "componentEvidenceImport": "synthetic"},
         "counts": {"dependencies": len(packages), "relationships": len(relationships),
                    "dependabotAlerts": len(alerts), "sracAssertions": len(assertions),
                    "componentObservations": len(component_observations)},
