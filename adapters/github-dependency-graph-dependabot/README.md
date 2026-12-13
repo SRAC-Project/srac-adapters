@@ -8,6 +8,8 @@ Status: Phase 1 CLI and Phase 2 assertion-import profile implemented; offline sy
 
 Python 3.10 or newer; runtime uses only the Python standard library.
 
+See the [privacy policy](PRIVACY.md) for the data the exporter reads and where it writes evidence.
+
 ```sh
 python -m pip install -e .
 python -m unittest discover -s tests -v
