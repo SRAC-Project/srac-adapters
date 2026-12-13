@@ -172,8 +172,12 @@ class ProfileFileTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         schema = json.loads((root / "schemas" / "srac-github-assertion-import.schema.json").read_text(encoding="utf-8"))
         example = json.loads((root / "examples" / "srac-assertions.example.json").read_text(encoding="utf-8"))
+        component_schema = json.loads((root / "schemas" / "srac-component-observation-import.schema.json").read_text(encoding="utf-8"))
+        component_example = json.loads((root / "examples" / "component-observations.example.json").read_text(encoding="utf-8"))
         self.assertEqual(schema["properties"]["profile"]["const"], example["profile"])
         self.assertEqual(len(example["assertions"]), 1)
+        self.assertEqual(component_schema["properties"]["profile"]["const"], component_example["profile"])
+        self.assertEqual(len(component_example["observations"]), 1)
 
 
 class PackageTests(unittest.TestCase):
