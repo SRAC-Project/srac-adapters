@@ -26,14 +26,15 @@ def write_package(output: str | Path, evidence: dict, coverage: dict, raw: dict)
         raise FileExistsError(f"Output already exists; refusing to overwrite: {destination}")
     stage = Path(tempfile.mkdtemp(prefix=f".{destination.name}.staging-", dir=destination.parent))
     try:
-        raw_dir = stage / "raw"
-        raw_dir.mkdir()
         files: dict[str, bytes] = {
             "evidence.json": canonical_json(evidence),
             "coverage.json": canonical_json(coverage),
         }
         for name, payload in raw.items():
-            files[f"raw/{name}"] = canonical_json(payload)
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError(f"Unsafe raw evidence filename: {name}")
+            files[(Path("raw") / relative).as_posix()] = canonical_json(payload)
         for relative, content in files.items():
             target = stage / relative
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +67,11 @@ def verify_package(path: str | Path) -> list[str]:
         return [f"manifest.json cannot be read: {exc}"]
     errors = []
     for relative, expected in manifest.get("files", {}).items():
-        candidate = root / relative
+        rel_path = Path(relative)
+        if rel_path.is_absolute() or ".." in rel_path.parts:
+            errors.append(f"unsafe manifest path: {relative}")
+            continue
+        candidate = root / rel_path
         if not candidate.is_file():
             errors.append(f"missing file: {relative}")
             continue
