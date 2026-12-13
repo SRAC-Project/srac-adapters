@@ -6,7 +6,7 @@ from urllib.parse import unquote
 
 def _purl(package: dict) -> str | None:
     for ref in package.get("externalRefs", []) or []:
-        if ref.get("referenceType", "").lower() == "purl":
+        if (ref.get("referenceType") or "").lower() == "purl":
             return ref.get("referenceLocator")
     return None
 
