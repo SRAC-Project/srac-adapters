@@ -28,8 +28,9 @@ class GitHubClient:
         self.max_polls = max_polls
         self.api_version = api_version
         parsed = urllib.parse.urlsplit(self.api_url)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError("GitHub API URL must be an absolute HTTPS URL")
+        if (parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password
+                or parsed.query or parsed.fragment):
+            raise ValueError("GitHub API URL must be an absolute HTTPS URL without embedded credentials, query, or fragment")
         self._api_origin = (parsed.scheme, parsed.netloc)
 
     def _request(self, url: str, accept: str = "application/vnd.github+json") -> tuple[int, object, dict]:
