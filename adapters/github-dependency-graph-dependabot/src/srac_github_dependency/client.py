@@ -19,13 +19,14 @@ class GitHubAPIError(RuntimeError):
 class GitHubClient:
     def __init__(self, token: str | None = None, api_url: str = "https://api.github.com",
                  timeout: int = 30, retries: int = 3, poll_interval: float = 2.0,
-                 max_polls: int = 30):
+                 max_polls: int = 30, api_version: str = "2026-03-10"):
         self.token = token or os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
         self.api_url = api_url.rstrip("/")
         self.timeout = timeout
         self.retries = retries
         self.poll_interval = poll_interval
         self.max_polls = max_polls
+        self.api_version = api_version
         parsed = urllib.parse.urlsplit(self.api_url)
         if parsed.scheme != "https" or not parsed.netloc:
             raise ValueError("GitHub API URL must be an absolute HTTPS URL")
@@ -43,7 +44,7 @@ class GitHubClient:
             raise GitHubAPIError("Refusing non-HTTPS API or report URL")
         headers = {
             "Accept": accept,
-            "X-GitHub-Api-Version": "2026-03-10",
+            "X-GitHub-Api-Version": self.api_version,
             "User-Agent": "SRAC-GitHub-Dependency-Adapter/0.1.0",
         }
         if authorization:
