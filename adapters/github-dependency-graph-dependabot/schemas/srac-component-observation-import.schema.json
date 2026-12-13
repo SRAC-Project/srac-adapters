@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SRAC External Component Observation Import Profile",
+  "description": "Adapter-local normalized observation bridge for external scanners such as SCANOSS; not a native scanner API schema.",
+  "type": "object",
+  "required": ["profile", "observations"],
+  "properties": {
+    "profile": {"const": "srac-component-observation-import/v1"},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "observation": {
+      "type": "object",
+      "required": ["observationId", "componentPurl", "filePath", "provenance"],
+      "properties": {
+        "observationId": {"type": "string", "minLength": 1},
+        "componentPurl": {"type": "string", "pattern": "^pkg:"},
+        "filePath": {"type": "string", "minLength": 1},
+        "evidenceType": {"type": "string"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "provenance": {
+          "type": "object",
+          "required": ["system", "artifactId", "revision"],
+          "properties": {
+            "system": {"type": "string", "minLength": 1},
+            "artifactId": {"type": "string", "minLength": 1},
+            "revision": {"type": "string", "minLength": 1},
+            "commitSha": {"type": "string"},
+            "capturedAt": {"type": "string"}
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}
