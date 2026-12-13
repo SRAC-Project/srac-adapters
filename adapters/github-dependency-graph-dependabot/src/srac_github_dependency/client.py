@@ -9,6 +9,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .transport import safe_urlopen
+
 
 class GitHubAPIError(RuntimeError):
     """Raised when GitHub returns an unsuccessful API response."""
