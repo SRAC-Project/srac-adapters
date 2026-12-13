@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://srac-project.github.io/srac-adapters/github-dependency-graph-dependabot/schemas/srac-github-assertion-import.schema.json",
   "title": "SRAC GitHub Adapter Assertion Import Profile",
   "description": "Adapter-local bridge profile. Not a declaration of the canonical SRAC schema.",
   "type": "object",
