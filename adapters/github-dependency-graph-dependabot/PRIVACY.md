@@ -20,4 +20,4 @@ The event database is configured to delete records after 90 days during its dail
 
 ## Support and privacy requests
 
-If you contact SRAC-Project, the project uses the contact details and information you provide to respond to your inquiry. For private privacy inquiries or requests about information held by the project, email [sudip.datt21@gmail.com](mailto:sudip.datt21@gmail.com). The project repository also accepts general support issues. Keep credentials, personal information, and private repository evidence out of public issues. [General support](https://github.com/SRAC-Project/srac-adapters/issues)
+If you contact SRAC-Project, the project uses the contact details and information you provide to respond to your inquiry. For private privacy inquiries or requests about information held by the project, email [sudip.datta21@gmail.com](mailto:sudip.datta21@gmail.com). The project repository also accepts general support issues. Keep credentials, personal information, and private repository evidence out of public issues. [General support](https://github.com/SRAC-Project/srac-adapters/issues)
