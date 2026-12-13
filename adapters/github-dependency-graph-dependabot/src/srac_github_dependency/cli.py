@@ -137,8 +137,9 @@ def export(args: argparse.Namespace) -> Path:
         "assertionImport": assertion_summary,
         "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Imported assertions remain attributable to their source and are not approved or altered by this adapter.",
     }
-    required_source_statuses = [sbom_status, alerts_status]
-    status = "inconsistent" if head_changed else ("complete" if all(s == "complete" for s in required_source_statuses) else "partial")
+    required_source_statuses = [sbom_status, alerts_status, before_status, after_status, ref_status]
+    complete_values = {"complete", "not-applicable", "not-requested"}
+    status = "inconsistent" if head_changed else ("complete" if all(s in complete_values for s in required_source_statuses) else "partial")
     coverage = {
         "status": status,
         "repository": repository.get("full_name"),
