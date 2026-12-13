@@ -14,6 +14,41 @@ python -m unittest discover -s tests -v
 srac-github-dependency --help
 ```
 
+## GitHub App authentication (optional)
+
+For a managed organization deployment, register a GitHub App and install it only on
+the repositories that should be assessed. The CLI can mint a short-lived installation
+token at run time; no webhook server is required for this on-demand exporter.
+
+Configure the App with these **read-only** repository permissions:
+
+- Contents: read (repository metadata/commit context and SBOM generation).
+- Dependabot alerts: read.
+- Metadata: read (automatically included).
+
+Do not grant contents write, administration write, Dependabot alerts write, or webhook
+events for this CLI use case. Generate an App private key and keep it outside the
+repository. Install the optional dependency and set the environment variables:
+
+```sh
+python -m pip install -e ".[app-auth]"
+export GITHUB_APP_ID="your-app-id"
+export GITHUB_APP_INSTALLATION_ID="your-installation-id"
+export GITHUB_APP_PRIVATE_KEY_PATH="/secure/path/to/private-key.pem"
+srac-github-dependency export --repository OWNER/REPO --output exports/owner-repo
+```
+
+An explicit `GITHUB_TOKEN` or `GH_TOKEN` takes precedence over App authentication.
+The adapter signs a short-lived App JWT, exchanges it for an installation token, and
+uses that token for read-only repository calls. The private key and generated token
+are never written to the evidence package or logs. The installation-token exchange
+is an authentication operation; it does not change repository data.
+
+A GitHub App has not been registered, installed, or published by this repository.
+The App owner must complete registration, permission approval, installation and
+organization security review. Marketplace publication additionally requires an
+operational support and privacy/security posture.
+
 ## Offline demonstration
 
 Create a complete synthetic package without making any network calls:
