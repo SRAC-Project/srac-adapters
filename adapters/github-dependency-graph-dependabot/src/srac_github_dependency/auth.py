@@ -8,6 +8,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .transport import safe_urlopen
+
 
 class GitHubAuthError(RuntimeError):
     """Raised when GitHub App credentials cannot be exchanged for an installation token."""
