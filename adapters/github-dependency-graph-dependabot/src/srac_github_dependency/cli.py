@@ -37,20 +37,28 @@ def export(args: argparse.Namespace) -> Path:
         raise ValueError("--repository must be OWNER/REPO")
     owner, repo = parts
     client = GitHubClient(api_url=args.api_url)
+    collection_started_at = datetime.now(timezone.utc).isoformat()
     repository = client.repository(owner, repo)
-    captured_at = datetime.now(timezone.utc).isoformat()
-    default_branch_commit = None
+    default_branch_commit_before = None
     if repository.get("default_branch"):
         branch_ref = urllib.parse.quote(repository["default_branch"], safe="")
-        default_branch_commit = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
+        default_branch_commit_before = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
     ref_context = None
     if args.ref:
         requested_ref = urllib.parse.quote(args.ref, safe="")
         ref_context = client.get_json(f"/repos/{owner}/{repo}/commits/{requested_ref}")
     sbom = None if args.no_sbom else client.sbom(owner, repo)
     raw_alerts = [] if args.no_alerts else client.dependabot_alerts(owner, repo, args.alerts_state)
+    default_branch_commit_after = None
+    if repository.get("default_branch"):
+        branch_ref = urllib.parse.quote(repository["default_branch"], safe="")
+        default_branch_commit_after = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
+    collection_completed_at = datetime.now(timezone.utc).isoformat()
     packages, relationships = normalize_spdx(sbom or {})
     alerts = correlate_alerts(packages, raw_alerts)
+    before_sha = (default_branch_commit_before or {}).get("sha")
+    after_sha = (default_branch_commit_after or {}).get("sha")
+    head_changed = bool(before_sha and after_sha and before_sha != after_sha)
     evidence = {
         "schemaVersion": "1.0",
         "adapter": {"name": "srac-github-dependency", "version": __version__},
@@ -61,11 +69,13 @@ def export(args: argparse.Namespace) -> Path:
             "repositoryUrl": repository.get("html_url"),
             "defaultBranch": repository.get("default_branch"),
             "visibility": repository.get("visibility"),
-            "observedHeadShaBefore": (default_branch_commit or {}).get("sha"),
+            "observedHeadShaBefore": before_sha,
+            "observedHeadShaAfter": after_sha,
             "observedPushedAt": repository.get("pushed_at"),
             "requestedRef": args.ref,
             "requestedRefSha": (ref_context or {}).get("sha"),
-            "capturedAt": captured_at,
+            "collectionStartedAt": collection_started_at,
+            "collectionCompletedAt": collection_completed_at,
             "revisionBinding": "context-only; GitHub repository-level SBOM and Dependabot alert responses are not asserted to be pinned to requestedRefSha",
         },
         "dependencies": packages,
@@ -74,13 +84,20 @@ def export(args: argparse.Namespace) -> Path:
         "safetyAssertions": [],
         "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Dependabot vulnerability alerts remain security evidence only.",
     }
+    status = "inconsistent" if head_changed else ("complete" if not args.no_sbom and not args.no_alerts else "partial")
     coverage = {
-        "status": "complete" if not args.no_sbom and not args.no_alerts else "partial",
+        "status": status,
         "repository": repository.get("full_name"),
-        "capturedAt": captured_at,
+        "collectionStartedAt": collection_started_at,
+        "collectionCompletedAt": collection_completed_at,
+        "consistency": {
+            "defaultBranchHeadChangedDuringCapture": head_changed,
+            "note": "A stable branch head does not prove that repository-level SBOM or alert snapshots are commit-pinned."
+        },
         "sources": {
             "repositoryMetadata": "complete",
-            "defaultBranchCommitContext": "complete" if default_branch_commit else "unavailable",
+            "defaultBranchCommitBefore": "complete" if default_branch_commit_before else "unavailable",
+            "defaultBranchCommitAfter": "complete" if default_branch_commit_after else "unavailable",
             "requestedRefContext": "complete" if ref_context else ("not-requested" if not args.ref else "unavailable"),
             "dependencyGraphSbom": "skipped" if args.no_sbom else "complete",
             "dependabotAlerts": "skipped" if args.no_alerts else "complete",
@@ -95,8 +112,10 @@ def export(args: argparse.Namespace) -> Path:
         ],
     }
     raw = {"repository-metadata.json": repository}
-    if default_branch_commit is not None:
-        raw["default-branch-commit.json"] = default_branch_commit
+    if default_branch_commit_before is not None:
+        raw["default-branch-commit-before.json"] = default_branch_commit_before
+    if default_branch_commit_after is not None:
+        raw["default-branch-commit-after.json"] = default_branch_commit_after
     if ref_context is not None:
         raw["requested-ref-commit.json"] = ref_context
     if sbom is not None:
