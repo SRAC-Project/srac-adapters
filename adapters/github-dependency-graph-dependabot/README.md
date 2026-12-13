@@ -25,7 +25,7 @@ Set `GITHUB_TOKEN` or `GH_TOKEN` in the environment. A fine-grained token should
 have only the permissions needed for the selected operations:
 
 - Repository metadata: Metadata read.
-- Dependency Graph SBOM generation and retrieval: Contents read.
+- Default-branch and optional requested-ref commit context, plus Dependency Graph SBOM generation and retrieval: Contents read.
 - Dependabot alerts: Dependabot alerts read.
 
 Public repositories may allow some requests without authentication. Organization
