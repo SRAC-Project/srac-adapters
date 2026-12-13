@@ -1,6 +1,6 @@
 # SRAC GitHub Dependency Evidence privacy policy
 
-SRAC-Project publishes the SRAC GitHub Dependency Evidence App and local command-line exporter. This policy covers the exporter, its GitHub App integration, and related support inquiries.
+SRAC-Project publishes the SRAC GitHub Dependency Evidence App and local command-line exporter. Its project maintainers are Sudip Datta and Devashri Datta. This policy covers the exporter, its GitHub App integration, and related support inquiries.
 
 ## Repository evidence
 
