@@ -32,6 +32,12 @@ class ClientTests(unittest.TestCase):
         request = mocked_open.call_args.args[0]
         self.assertEqual(request.get_header("X-github-api-version"), "2022-11-28")
 
+    def test_client_rejects_non_https_or_credentialed_api_urls(self):
+        with self.assertRaises(ValueError):
+            GitHubClient(api_url="http://api.github.com")
+        with self.assertRaises(ValueError):
+            GitHubClient(api_url="https://user:secret@api.github.com")
+
     def test_cross_origin_redirect_strips_credentials(self):
         request = Request(
             "https://api.github.com/repos/acme/widget",
@@ -42,6 +48,17 @@ class ClientTests(unittest.TestCase):
         )
         self.assertIsNone(redirected.get_header("Authorization"))
         self.assertIsNone(redirected.get_header("Cookie"))
+
+    def test_http_downgrade_redirect_is_rejected(self):
+        request = Request(
+            "https://api.github.com/repos/acme/widget",
+            headers={"Authorization": "Bearer secret"},
+        )
+        from urllib.error import HTTPError
+        with self.assertRaises(HTTPError):
+            SafeRedirectHandler().redirect_request(
+                request, None, 302, "Found", {}, "http://downloads.example/report.json"
+            )
 
     def test_same_origin_redirect_preserves_authorization(self):
         request = Request(
