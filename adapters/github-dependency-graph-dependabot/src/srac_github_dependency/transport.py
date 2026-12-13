@@ -14,6 +14,9 @@ class SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Preserve credentials only when a redirect remains on the same origin."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).scheme.lower() != "https":
+            from urllib.error import HTTPError
+            raise HTTPError(req.full_url, code, "Refusing non-HTTPS redirect", headers, fp)
         redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
         if redirected is not None and _origin(req.full_url) != _origin(newurl):
             for header in ("Authorization", "Proxy-Authorization", "Cookie", "Cookie2"):
