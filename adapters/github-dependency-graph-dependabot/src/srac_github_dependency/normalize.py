@@ -51,7 +51,7 @@ def normalize_alert(alert: dict) -> dict:
     package = dependency.get("package", {}) or {}
     advisory = alert.get("security_advisory", {}) or {}
     vulnerability = alert.get("security_vulnerability", {}) or {}
-    cvss = advisory.get("cvss", {})
+    cvss = advisory.get("cvss") or {}
     cvss_severities = advisory.get("cvss_severities", {}) or {}
     epss = advisory.get("epss", {}) or {}
     advisory_vulnerabilities = []
