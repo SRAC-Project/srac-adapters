@@ -47,6 +47,18 @@ class ClientTests(unittest.TestCase):
         request = mocked_open.call_args.args[0]
         self.assertIn("state=open", request.full_url)
 
+    @patch("srac_github_dependency.client.time.sleep")
+    def test_sbom_accepts_201_and_polls_202(self, mocked_sleep):
+        client = GitHubClient(token="test-token", poll_interval=0, max_polls=2)
+        client._request = unittest.mock.Mock(side_effect=[
+            (201, {"sbom_url": "https://api.github.com/report/uuid"}, {}),
+            (202, None, {}),
+            (200, {"sbom": {"packages": []}}, {}),
+        ])
+        self.assertEqual(client.sbom("acme", "widget"), {"packages": []})
+        self.assertEqual(client._request.call_count, 3)
+        mocked_sleep.assert_called_once_with(0)
+
 
 if __name__ == "__main__":
     unittest.main()
