@@ -33,7 +33,8 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--no-sbom", action="store_true", help="Skip SBOM generation")
     export.add_argument("--no-alerts", action="store_true", help="Skip Dependabot alerts")
     export.add_argument("--allow-partial", action="store_true", help="Publish a partial package if an optional GitHub evidence source is unavailable")
-    export.add_argument("--api-url", default="https://api.github.com", help=argparse.SUPPRESS)
+    export.add_argument("--api-url", default="https://api.github.com", help="GitHub API base URL; for GHES use its /api/v3 endpoint")
+    export.add_argument("--api-version", default="2026-03-10", help="GitHub REST API version supported by the target host")
     demo = sub.add_parser("demo", help="Create a fully synthetic evidence package without network access")
     demo.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
     verify = sub.add_parser("verify", help="Verify package file hashes")
@@ -60,7 +61,8 @@ def export(args: argparse.Namespace) -> Path:
     if len(parts) != 2 or not all(parts):
         raise ValueError("--repository must be OWNER/REPO")
     owner, repo = parts
-    client = GitHubClient(token=resolve_token(args.api_url), api_url=args.api_url)
+    client = GitHubClient(token=resolve_token(args.api_url, args.api_version), api_url=args.api_url,
+                          api_version=args.api_version)
     collection_started_at = datetime.now(timezone.utc).isoformat()
     repository = client.repository(owner, repo)
     collection_errors = []
