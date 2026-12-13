@@ -2,9 +2,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from srac_github_dependency.assertions import AssertionImportError, load_assertions
-from srac_github_dependency.cli import demo
+from srac_github_dependency.cli import demo, _parser, export
+from srac_github_dependency.client import GitHubAPIError
 from srac_github_dependency.normalize import normalize_spdx, normalize_alert, correlate_alerts
 from srac_github_dependency.package import verify_package, write_package
 
@@ -91,6 +93,38 @@ class AssertionImportTests(unittest.TestCase):
             items, summary = load_assertions(source, packages)
         self.assertEqual(items[0]["association"]["status"], "unmatched")
         self.assertEqual(summary["unmatchedCount"], 1)
+
+
+class PartialExportTests(unittest.TestCase):
+    def test_allow_partial_records_unavailable_sources(self):
+        class FakeClient:
+            def __init__(self, **kwargs):
+                pass
+
+            def repository(self, owner, repo):
+                return {"full_name": "acme/demo", "id": 7, "default_branch": "main", "html_url": "https://github.com/acme/demo"}
+
+            def get_json(self, path):
+                raise GitHubAPIError("simulated missing commit read permission")
+
+            def sbom(self, owner, repo):
+                raise GitHubAPIError("simulated Dependency Graph unavailable")
+
+            def dependabot_alerts(self, owner, repo, state):
+                return []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "partial"
+            args = _parser().parse_args([
+                "export", "--repository", "acme/demo", "--output", str(output), "--allow-partial"
+            ])
+            with patch("srac_github_dependency.cli.GitHubClient", FakeClient):
+                export(args)
+            coverage = json.loads((output / "coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(coverage["status"], "partial")
+        self.assertEqual(coverage["sources"]["dependencyGraphSbom"], "unavailable")
+        self.assertEqual(coverage["sources"]["dependabotAlerts"], "complete")
+        self.assertEqual(len(coverage["errors"]), 3)
 
 
 class ProfileFileTests(unittest.TestCase):
