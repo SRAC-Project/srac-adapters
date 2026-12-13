@@ -21,6 +21,11 @@ class FakeResponse:
 
 
 class AuthTests(unittest.TestCase):
+    @patch.dict("os.environ", {}, clear=True)
+    def test_app_auth_refuses_http_api_url(self):
+        with self.assertRaisesRegex(GitHubAuthError, "HTTPS"):
+            resolve_token("http://api.github.com")
+
     @patch.dict("os.environ", {"GITHUB_TOKEN": "user-token"}, clear=True)
     def test_explicit_token_takes_precedence(self):
         self.assertEqual(resolve_token("https://api.github.com"), "user-token")
