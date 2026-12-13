@@ -24,6 +24,14 @@ class FakeResponse:
 
 
 class ClientTests(unittest.TestCase):
+    @patch("srac_github_dependency.client.safe_urlopen")
+    def test_api_version_header_is_configurable(self, mocked_open):
+        mocked_open.return_value = FakeResponse({"ok": True}, {"Content-Type": "application/json"})
+        client = GitHubClient(token="test-token", api_version="2022-11-28")
+        client.get_json("/repos/acme/widget")
+        request = mocked_open.call_args.args[0]
+        self.assertEqual(request.get_header("X-github-api-version"), "2022-11-28")
+
     def test_cross_origin_redirect_strips_credentials(self):
         request = Request(
             "https://api.github.com/repos/acme/widget",
