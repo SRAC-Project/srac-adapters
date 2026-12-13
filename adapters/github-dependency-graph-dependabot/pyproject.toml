@@ -9,6 +9,9 @@ description = "Read-only GitHub Dependency Graph and Dependabot evidence exporte
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+app-auth = ["PyJWT[crypto]>=2.8"]
+
 [project.scripts]
 srac-github-dependency = "srac_github_dependency.cli:main"
 
