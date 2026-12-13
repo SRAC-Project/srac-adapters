@@ -24,15 +24,28 @@ class GitHubClient:
         self.retries = retries
         self.poll_interval = poll_interval
         self.max_polls = max_polls
+        parsed = urllib.parse.urlsplit(self.api_url)
+        if parsed.scheme != "https" or not parsed.netloc:
+            raise ValueError("GitHub API URL must be an absolute HTTPS URL")
+        self._api_origin = (parsed.scheme, parsed.netloc)
 
     def _request(self, url: str, accept: str = "application/vnd.github+json") -> tuple[int, object, dict]:
+        parsed = urllib.parse.urlsplit(url)
+        if (parsed.scheme, parsed.netloc) == self._api_origin:
+            authorization = self.token
+        else:
+            # GitHub's SBOM download URL can redirect to temporary object storage.
+            # Never forward a GitHub bearer token to a different origin.
+            authorization = None
+        if parsed.scheme != "https":
+            raise GitHubAPIError("Refusing non-HTTPS API or report URL")
         headers = {
             "Accept": accept,
             "X-GitHub-Api-Version": "2026-03-10",
             "User-Agent": "SRAC-GitHub-Dependency-Adapter/0.1.0",
         }
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
+        if authorization:
+            headers["Authorization"] = f"Bearer {authorization}"
         request = urllib.request.Request(url, headers=headers, method="GET")
         last_error = None
         for attempt in range(self.retries + 1):
@@ -68,14 +81,14 @@ class GitHubClient:
         return payload
 
     def repository(self, owner: str, repo: str) -> dict:
-        return self.get_json(f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}")
+        return self.get_json(f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}")
 
     def dependabot_alerts(self, owner: str, repo: str, state: str = "all") -> list[dict]:
-        """Follow GitHub's Link-header pagination; 'all' means no state filter."""
+        """Follow GitHub's Link-header pagination; no state parameter requests all states."""
         params = {"per_page": 100}
         if state != "all":
             params["state"] = state
-        url = f"{self.api_url}/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}/dependabot/alerts?{urllib.parse.urlencode(params)}"
+        url = f"{self.api_url}/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/dependabot/alerts?{urllib.parse.urlencode(params)}"
         items: list[dict] = []
         visited: set[str] = set()
         while url:
@@ -92,29 +105,38 @@ class GitHubClient:
         return items
 
     def sbom(self, owner: str, repo: str) -> dict:
-        # GitHub returns 201 Created with a URL for the asynchronous report.
+        """Request GitHub's asynchronous SPDX report and retrieve its temporary download."""
         generation_url = (
-            f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}"
+            f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}"
             "/dependency-graph/sbom/generate-report"
         )
         status, generated, _ = self._request(self.api_url + generation_url)
-        if status not in (200, 201) or not isinstance(generated, dict):
-            raise GitHubAPIError(f"SBOM generation failed: HTTP {status}")
-        report_url = generated.get("sbom_url") or generated.get("url")
-        if not report_url:
+        if status != 201 or not isinstance(generated, dict):
+            raise GitHubAPIError(f"SBOM generation failed: expected HTTP 201, received {status}")
+        report_url = generated.get("sbom_url")
+        if not isinstance(report_url, str):
             raise GitHubAPIError("SBOM generation response did not contain sbom_url")
+        report_parts = urllib.parse.urlsplit(report_url)
+        if (report_parts.scheme, report_parts.netloc) != self._api_origin:
+            raise GitHubAPIError("SBOM report URL is not on the configured GitHub API origin")
         for _ in range(self.max_polls):
             status, payload, _headers = self._request(report_url)
             if status == 202:
                 time.sleep(self.poll_interval)
                 continue
             if status == 200 and isinstance(payload, dict):
-                return payload.get("sbom", payload)
+                sbom = payload.get("sbom", payload)
+                if isinstance(sbom, dict) and sbom.get("spdxVersion"):
+                    return sbom
+                raise GitHubAPIError("SBOM response did not contain an SPDX document")
             if status == 200 and isinstance(payload, bytes):
                 try:
                     parsed = json.loads(payload.decode("utf-8"))
-                    return parsed.get("sbom", parsed)
-                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    raise GitHubAPIError("Downloaded SBOM was not valid SPDX JSON") from exc
+                    sbom = parsed.get("sbom", parsed)
+                    if isinstance(sbom, dict) and sbom.get("spdxVersion"):
+                        return sbom
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    pass
+                raise GitHubAPIError("Downloaded SBOM was not valid SPDX JSON")
             raise GitHubAPIError(f"Unexpected SBOM fetch response: HTTP {status}")
         raise GitHubAPIError("Timed out waiting for GitHub to generate the SBOM")
