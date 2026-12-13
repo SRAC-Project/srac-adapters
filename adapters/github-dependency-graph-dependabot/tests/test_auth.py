@@ -42,7 +42,7 @@ class AuthTests(unittest.TestCase):
             fake_jwt = types.SimpleNamespace(encode=lambda claims, key, algorithm: "signed-app-jwt")
             with patch.dict("os.environ", env, clear=True), \
                  patch.dict(sys.modules, {"jwt": fake_jwt}), \
-                 patch("srac_github_dependency.auth.urllib.request.urlopen", return_value=FakeResponse()) as mocked:
+                 patch("srac_github_dependency.auth.safe_urlopen", return_value=FakeResponse()) as mocked:
                 self.assertEqual(resolve_token("https://api.github.com"), "installation-token")
             request = mocked.call_args.args[0]
             self.assertEqual(request.method, "POST")
