@@ -1,15 +1,10 @@
 # SRAC GitHub Dependency Graph and Dependabot Adapter
 
-Read-only Python exporter for repository metadata, GitHub Dependency Graph SPDX SBOMs,
-and Dependabot vulnerability alerts. It preserves raw GitHub responses and emits a
-hash-verified evidence package. It does **not** decide safety relevance, safety
-criticality, or ASIL.
+Read-only Python adapter that exports GitHub repository metadata, Dependency Graph SPDX SBOMs and Dependabot vulnerability alerts into an auditable SRAC evidence package. It can also import externally approved SRAC assertions and associate them with exact SBOM package identifiers. It does **not** decide safety relevance, safety criticality, risk class or ASIL.
 
-Status: Phase 1 CLI implementation. **Not yet validated against a live customer
-repository or GitHub Enterprise deployment.** The JSON output is adapter-local
-schema version 1.0; it is not represented as a published SRAC canonical schema.
+Status: Phase 1 CLI and Phase 2 assertion-import profile implemented; offline synthetic demo and automated tests included. **Not yet validated against a live customer repository, GitHub Enterprise instance, or the governing SRAC canonical exchange contract.** The evidence and assertion-import formats are adapter-local versioned profiles.
 
-## Install
+## Install and test
 
 Python 3.10 or newer; runtime uses only the Python standard library.
 
@@ -19,18 +14,26 @@ python -m unittest discover -s tests -v
 srac-github-dependency --help
 ```
 
-## Authenticate
+## Offline demonstration
 
-Set `GITHUB_TOKEN` or `GH_TOKEN` in the environment. A fine-grained token should
-have only the permissions needed for the selected operations:
+Create a complete synthetic package without making any network calls:
 
-- Repository metadata: Metadata read.
-- Default-branch and optional requested-ref commit context, plus Dependency Graph SBOM generation and retrieval: Contents read.
-- Dependabot alerts: Dependabot alerts read.
+```sh
+srac-github-dependency demo --output exports/synthetic-demo
+srac-github-dependency verify exports/synthetic-demo
+```
 
-Public repositories may allow some requests without authentication. Organization
-policy, repository visibility, and GitHub Enterprise configuration can affect access.
-Never put tokens in command-line arguments, mappings, fixtures, logs, or evidence.
+All demonstration data is explicitly marked synthetic and must not be used as product, audit, regulatory or customer evidence.
+
+## Authenticate for a real export
+
+Set `GITHUB_TOKEN` or `GH_TOKEN` in the environment. Use a fine-grained token scoped to the target repository and grant only:
+
+- Metadata: read (repository metadata).
+- Contents: read (commit context and Dependency Graph SBOM).
+- Dependabot alerts: read (alert retrieval).
+
+GitHub documents Contents read for SBOM generation/retrieval and Dependabot alerts read for alert listing. Public repositories may permit some calls without authentication. Organization policy, repository visibility and GitHub Enterprise configuration can affect access. Never put tokens in command-line arguments, mappings, fixtures, logs or evidence.
 
 ## Export
 
@@ -41,39 +44,70 @@ srac-github-dependency export --repository OWNER/REPO --no-alerts --output expor
 srac-github-dependency verify exports/owner-repo
 ```
 
-The adapter uses GitHub's asynchronous SBOM report workflow: request generation,
-then poll the returned report URL until the SPDX JSON is available. The older
-synchronous SBOM endpoint is intentionally not used. Dependabot alerts are paginated.
-API calls use HTTPS and bounded retries for transient failures.
+The adapter uses GitHub's asynchronous SBOM report workflow: request generation, then poll the returned report URL until SPDX JSON is available. The older synchronous SBOM endpoint is not used. Dependabot alerts are paginated using GitHub's response Link header. API calls use HTTPS and bounded retries for transient failures.
+
+The optional `--ref` records commit context; it does not pin the repository-level SBOM or alert snapshot to that commit. The adapter records default-branch head SHA before and after collection and marks the package `inconsistent` if the observed head changes during capture. A stable head still does not prove that the SBOM or alerts are commit-pinned.
+
+## Import an externally approved SRAC assertion
+
+An authorized engineering/safety system remains the source of truth for safety relevance. Export its approved assertion in the adapter-local profile described by [the JSON Schema](schemas/srac-github-assertion-import.schema.json), then pass it to the exporter:
+
+```sh
+srac-github-dependency export --repository OWNER/REPO --assertions assertions.json --output exports/owner-repo-with-assertions
+```
+
+Example assertion:
+
+```json
+{
+  "profile": "srac-github-assertion-import/v1",
+  "assertions": [{
+    "assertionId": "SRAC-REQ-1042",
+    "subject": {"purl": "pkg:pypi/requests@2.31.0"},
+    "determinationStatus": "approved",
+    "safetyRelevance": "moderate",
+    "rationale": "Approved assessment based on the linked safety requirement and impact analysis.",
+    "evidenceReferences": ["POL-REQ-1042", "HAZ-17"],
+    "provenance": {
+      "system": "Polarion",
+      "artifactId": "POL-REQ-1042",
+      "revision": "B",
+      "approvedBy": "reviewer-identity",
+      "approvedAt": "2026-12-01T10:00:00Z"
+    }
+  }]
+}
+```
+
+Supported determination states are `approved`, `pending-review` and `undetermined`; relevance values are `none`, `low`, `moderate`, `high`, `critical` and `undetermined`. Approved assertions must include approver identity and timestamp. Association uses exact PURL or SPDX source ID. Unmatched, ambiguous and conflicting identifiers are retained and reported; the adapter never silently drops them or guesses a match. An alert's package name can identify candidate SBOM packages, but it does not prove the vulnerable version is installed.
+
+**Interoperability boundary:** this import profile is an implementation bridge, not a declaration that this JSON shape is the published canonical SRAC API/schema. Before production use, map the profile to the authoritative SRAC exchange contract and validate it with the SRAC API owner. The adapter imports assertions without creating, changing or approving them. It preserves the raw input file and provenance in the evidence package.
 
 ## Evidence package
 
 A successful export creates a new directory and refuses to overwrite an existing one:
 
-- `evidence.json` — normalized repository, dependency, relationship and alert evidence.
-- `coverage.json` — source coverage, record counts and known limitations.
+- `evidence.json` — normalized repository, dependencies, relationships, alerts and imported assertions.
+- `coverage.json` — source coverage, counts, consistency indicators and known limitations.
 - `manifest.json` — SHA-256 and byte length for every other package file.
-- `raw/repository-metadata.json` — original repository metadata response.
+- `raw/repository-metadata.json` — original repository metadata.
 - `raw/dependency-sbom.spdx.json` — original SPDX SBOM, when requested.
-- `raw/dependabot-alerts.json` — original alert responses, when requested.
+- `raw/dependabot-alerts.json` — original Dependabot alert responses, when requested.
+- `raw/srac-assertions-input.json` — original assertion import, when supplied.
+- Raw commit-context responses, when requested or available.
 
-Files are serialized deterministically with UTF-8 and a final newline. The package is
-staged and published as a directory only after successful collection. Hashes detect
-subsequent byte changes; the manifest is not signed and does not prove origin,
-authenticity, completeness, or regulatory compliance.
+Files are serialized deterministically with UTF-8 and a final newline. The package is staged and published only after successful collection. Verification checks hashes, file sizes, symlinks and unmanifested files. Hashes detect byte changes; the manifest is not signed and does not prove origin, authenticity, completeness or regulatory compliance.
 
 ## Critical evidence boundaries
 
 1. A Dependabot alert is vulnerability evidence, not a safety-relevance assertion.
-2. This adapter never assigns safety relevance, safety criticality, risk class, or ASIL.
-3. An optional `--ref` records commit context only. GitHub's repository-level SBOM
-   and Dependabot alert responses are not claimed to be pinned to that commit.
-4. The Dependency Graph SBOM represents dependencies known to GitHub's graph. It
-   may not describe every build, release, container, firmware image, or deployment.
-5. Data visibility depends on token permissions and repository settings. Skipped or
-   unavailable sources must not be interpreted as evidence of absence.
-6. No repository contents, dependency manifests, alerts, or safety decisions are
-   created, edited, dismissed, or deleted by this adapter.
+2. This adapter never assigns safety relevance, safety criticality, risk class or ASIL.
+3. GitHub alert-to-SBOM association is a package-identity candidate only; version applicability is not inferred.
+4. An optional `--ref` records commit context only. Repository-level SBOM and Dependabot responses are not claimed to be pinned to that commit.
+5. GitHub's Dependency Graph SBOM represents dependencies known to the graph. It may not describe every build, release, container, firmware image or deployment.
+6. Data visibility depends on token permissions and repository settings. Skipped or unavailable sources must not be interpreted as evidence of absence.
+7. Imported SRAC assertions remain attributable to the originating system; this adapter does not author or approve them.
+8. No repository contents, dependency manifests, alerts or safety decisions are created, edited, dismissed or deleted by the adapter.
 
 ## API references
 
@@ -81,13 +115,12 @@ authenticity, completeness, or regulatory compliance.
 - [GitHub Dependabot alerts REST API](https://docs.github.com/en/rest/dependabot/alerts)
 - [GitHub Dependency Graph REST API](https://docs.github.com/en/rest/dependency-graph)
 
-## Roadmap
+## Remaining production gates
 
-- Phase 1: CLI export, normalization, coverage, package integrity and tests.
-- Phase 2: SRAC assertion association and cross-adapter evidence exchange after the
-  canonical SRAC evidence schema and assertion API are confirmed.
-- Phase 3: GitHub App/Marketplace packaging only after security review and live
-  repository validation.
+- Live validation on an approved GitHub repository with an enabled Dependency Graph and Dependabot alerts.
+- GitHub Enterprise Server compatibility testing against the target version and API base URL.
+- Contract mapping and conformance testing against the authoritative SRAC assertion exchange API/schema.
+- Security review, GitHub App registration and installation-flow testing before any Marketplace submission.
+- Operational testing for large repositories, rate limits, report expiry, and partial/unavailable source coverage.
 
-No official GitHub Marketplace listing, GitHub endorsement, or live validation is
-claimed by this initial implementation.
+No official GitHub Marketplace listing, GitHub endorsement, customer deployment or live validation is claimed by this implementation.
