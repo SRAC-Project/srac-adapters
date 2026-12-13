@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -70,24 +71,29 @@ class GitHubClient:
         return self.get_json(f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}")
 
     def dependabot_alerts(self, owner: str, repo: str, state: str = "all") -> list[dict]:
+        """Follow GitHub's Link-header pagination; 'all' means no state filter."""
+        params = {"per_page": 100}
+        if state != "all":
+            params["state"] = state
+        url = f"{self.api_url}/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}/dependabot/alerts?{urllib.parse.urlencode(params)}"
         items: list[dict] = []
-        page = 1
-        while True:
-            params = {"per_page": 100, "page": page}
-            if state != "all":
-                params["state"] = state
-            query = urllib.parse.urlencode(params)
-            payload = self.get_json(f"/repos/{owner}/{repo}/dependabot/alerts?{query}")
-            if not isinstance(payload, list):
-                raise GitHubAPIError("Dependabot alerts response was not a JSON array")
+        visited: set[str] = set()
+        while url:
+            if url in visited:
+                raise GitHubAPIError("Dependabot pagination returned a repeated next URL")
+            visited.add(url)
+            status, payload, headers = self._request(url)
+            if status != 200 or not isinstance(payload, list):
+                raise GitHubAPIError(f"Unexpected Dependabot alerts response: HTTP {status}")
             items.extend(payload)
-            if len(payload) < 100:
-                return items
-            page += 1
+            link = headers.get("Link", "")
+            next_match = re.search(r'<([^>]+)>;\s*rel="next"', link)
+            url = next_match.group(1) if next_match else ""
+        return items
 
     def sbom(self, owner: str, repo: str) -> dict:
-        # GitHub's current asynchronous API: request generation, then fetch the report.
-        generated = self.get_json(f"/repos/{owner}/{repo}/dependency-graph/sbom/generate-report")
+        # GitHub's asynchronous API: request generation, then fetch the report.
+        generated = self.get_json(f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}/dependency-graph/sbom/generate-report")
         report_url = generated.get("sbom_url") or generated.get("url")
         if not report_url:
             raise GitHubAPIError("SBOM generation response did not contain sbom_url")
