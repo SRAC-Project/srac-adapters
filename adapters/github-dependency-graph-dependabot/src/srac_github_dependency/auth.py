@@ -66,7 +66,7 @@ def resolve_token(api_url: str) -> str | None:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with safe_urlopen(request, timeout=30) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError) as exc:
         raise GitHubAuthError(f"GitHub App installation-token exchange failed: {exc}") from exc
