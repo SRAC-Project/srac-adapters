@@ -1,7 +1,4 @@
 """Convert GitHub SPDX SBOM and Dependabot alerts into neutral SRAC evidence."""
-from __future__ import annotations
-
-from typing import Any
 
 
 def _purl(package: dict) -> str | None:
@@ -40,6 +37,7 @@ def normalize_alert(alert: dict) -> dict:
     package = dependency.get("package", {}) or {}
     advisory = alert.get("security_advisory", {}) or {}
     vulnerability = alert.get("security_vulnerability", {}) or {}
+    cvss = advisory.get("cvss", {})
     return {
         "sourceId": alert.get("number"),
         "htmlUrl": alert.get("html_url"),
@@ -55,13 +53,15 @@ def normalize_alert(alert: dict) -> dict:
             "name": package.get("name"),
             "manifestPath": dependency.get("manifest_path"),
             "scope": dependency.get("scope"),
+            "relationship": dependency.get("relationship"),
+            "versionRequirement": dependency.get("version_requirement"),
         },
         "vulnerability": {
             "ghsaId": advisory.get("ghsa_id"),
             "cveId": advisory.get("cve_id"),
             "summary": advisory.get("summary"),
             "severity": advisory.get("severity"),
-            "cvss": advisory.get("cvss", {}).get("score") if isinstance(advisory.get("cvss"), dict) else None,
+            "cvss": cvss.get("score") if isinstance(cvss, dict) else None,
             "vulnerableVersionRange": vulnerability.get("vulnerable_version_range"),
             "firstPatchedVersion": (vulnerability.get("first_patched_version") or {}).get("identifier"),
         },
@@ -71,21 +71,12 @@ def normalize_alert(alert: dict) -> dict:
     }
 
 
-def correlate_alerts(packages: list[dict], alerts: list[dict]) -> list[dict]:
-    """Conservative exact matching only; ambiguous and unmatched alerts remain unlinked."""
-    by_purl = {p["purl"]: p for p in packages if p.get("purl")}
-    by_name_version: dict[tuple[str, str], list[dict]] = {}
-    for package in packages:
-        if package.get("name") and package.get("version"):
-            by_name_version.setdefault((package["name"].lower(), package["version"]), []).append(package)
+def correlate_alerts(_packages: list[dict], alerts: list[dict]) -> list[dict]:
+    """Keep alerts unlinked: alert payloads do not reliably identify an installed package version."""
     result = []
     for alert in alerts:
         item = normalize_alert(alert)
-        dep = item["package"]
-        version = (alert.get("security_vulnerability", {}) or {}).get("first_patched_version") or {}
-        # Dependabot alerts do not necessarily identify the installed version. Do not
-        # treat the patched version as installed; only link when an exact PURL is supplied.
         item["matchedPackageSourceId"] = None
-        item["matchStatus"] = "unmatched"
+        item["matchStatus"] = "not-correlated"
         result.append(item)
     return result
