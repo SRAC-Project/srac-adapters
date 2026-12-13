@@ -6,6 +6,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+import urllib.parse
 from pathlib import Path
 
 from .transport import safe_urlopen
@@ -21,6 +22,9 @@ def resolve_token(api_url: str, api_version: str = "2026-03-10") -> str | None:
     GitHub App mode requires the optional PyJWT[crypto] extra and these environment
     variables: GITHUB_APP_ID, GITHUB_APP_INSTALLATION_ID, GITHUB_APP_PRIVATE_KEY_PATH.
     """
+    parsed_api_url = urllib.parse.urlsplit(api_url)
+    if parsed_api_url.scheme.lower() != "https" or not parsed_api_url.netloc or parsed_api_url.username or parsed_api_url.password:
+        raise GitHubAuthError("GitHub API base URL must be an absolute HTTPS URL without embedded credentials")
     explicit = os.getenv("GITHUB_TOKEN") or os.getenv("GH_TOKEN")
     if explicit:
         return explicit
