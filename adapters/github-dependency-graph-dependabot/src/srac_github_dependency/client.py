@@ -52,7 +52,7 @@ class GitHubClient:
         last_error = None
         for attempt in range(self.retries + 1):
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                with safe_urlopen(request, timeout=self.timeout) as response:
                     body = response.read()
                     content_type = response.headers.get("Content-Type", "")
                     if "json" in content_type or body[:1] in (b"{", b"["):
