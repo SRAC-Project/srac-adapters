@@ -4,6 +4,9 @@ on:
     paths: ['adapters/github-dependency-graph-dependabot/**', '.github/workflows/github-dependency-graph-dependabot.yml']
   pull_request:
     paths: ['adapters/github-dependency-graph-dependabot/**', '.github/workflows/github-dependency-graph-dependabot.yml']
+concurrency:
+  group: github-dependency-adapter-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
