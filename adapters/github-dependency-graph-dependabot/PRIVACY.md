@@ -12,6 +12,12 @@ The exporter uses these records to create an evidence package, describe source c
 
 The exporter uses a repository access token or a short-lived GitHub App installation token to authenticate to GitHub. In App mode, the installation operator uses the App signing key to request a token. Keep keys and tokens separate from evidence packages. GitHub processes account, installation, and API activity according to its own privacy statement. [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)
 
+## Marketplace plan events
+
+When the Marketplace webhook is enabled, GitHub sends plan events to an SRAC-Project endpoint hosted on Cloudflare Workers. The endpoint verifies the GitHub signature and records the delivery ID, GitHub account ID, plan ID, event type, effective time, and receipt time. SRAC-Project uses those fields to track purchases, changes, and cancellations and to avoid processing duplicate deliveries. The application does not store raw webhook bodies, email addresses from webhook payloads, or repository evidence in the event database.
+
+The event database is configured to delete records after 90 days during its daily cleanup. Cloudflare's point-in-time recovery can retain database history for up to 30 additional days. [Cloudflare storage documentation](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/#point-in-time-recovery-pitr)
+
 ## Support and privacy requests
 
 If you contact SRAC-Project, the project uses the contact details and information you provide to respond to your inquiry. For private privacy inquiries or requests about information held by the project, email [sudip.datt21@gmail.com](mailto:sudip.datt21@gmail.com). The project repository also accepts general support issues. Keep credentials, personal information, and private repository evidence out of public issues. [General support](https://github.com/SRAC-Project/srac-adapters/issues)
