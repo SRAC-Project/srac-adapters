@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import tempfile
 import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
+from .assertions import AssertionImportError, load_assertions
 from .client import GitHubAPIError, GitHubClient
 from .normalize import correlate_alerts, normalize_spdx
 from .package import verify_package, write_package
@@ -18,17 +21,28 @@ def _parser() -> argparse.ArgumentParser:
         description="Export GitHub Dependency Graph and Dependabot evidence for SRAC (read-only).")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
-    export = sub.add_parser("export", help="Create a new evidence package")
+    export = sub.add_parser("export", help="Create a new evidence package from GitHub")
     export.add_argument("--repository", required=True, help="GitHub repository in OWNER/REPO form")
     export.add_argument("--ref", help="Optional commit or ref captured as context; does not pin repository-level SBOM or alert snapshot")
     export.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
     export.add_argument("--alerts-state", choices=("open", "dismissed", "fixed", "auto_dismissed", "all"), default="all")
+    export.add_argument("--assertions", help="Optional JSON file of externally approved SRAC assertions; imported, never created or modified")
     export.add_argument("--no-sbom", action="store_true", help="Skip SBOM generation")
     export.add_argument("--no-alerts", action="store_true", help="Skip Dependabot alerts")
     export.add_argument("--api-url", default="https://api.github.com", help=argparse.SUPPRESS)
+    demo = sub.add_parser("demo", help="Create a fully synthetic evidence package without network access")
+    demo.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
     verify = sub.add_parser("verify", help="Verify package file hashes")
     verify.add_argument("package")
     return parser
+
+
+def _assertion_input(path: str | None, packages: list[dict]) -> tuple[list[dict], dict | None, dict | None]:
+    if not path:
+        return [], None, None
+    imported, summary = load_assertions(path, packages)
+    raw_payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    return imported, summary, raw_payload
 
 
 def export(args: argparse.Namespace) -> Path:
@@ -56,6 +70,7 @@ def export(args: argparse.Namespace) -> Path:
     collection_completed_at = datetime.now(timezone.utc).isoformat()
     packages, relationships = normalize_spdx(sbom or {})
     alerts = correlate_alerts(packages, raw_alerts)
+    assertions, assertion_summary, raw_assertions = _assertion_input(args.assertions, packages)
     before_sha = (default_branch_commit_before or {}).get("sha")
     after_sha = (default_branch_commit_after or {}).get("sha")
     head_changed = bool(before_sha and after_sha and before_sha != after_sha)
@@ -81,8 +96,9 @@ def export(args: argparse.Namespace) -> Path:
         "dependencies": packages,
         "dependencyRelationships": relationships,
         "vulnerabilityAlerts": alerts,
-        "safetyAssertions": [],
-        "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Dependabot vulnerability alerts remain security evidence only.",
+        "safetyAssertions": assertions,
+        "assertionImport": assertion_summary,
+        "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Imported assertions remain attributable to their source and are not approved or altered by this adapter.",
     }
     status = "inconsistent" if head_changed else ("complete" if not args.no_sbom and not args.no_alerts else "partial")
     coverage = {
@@ -101,13 +117,19 @@ def export(args: argparse.Namespace) -> Path:
             "requestedRefContext": "complete" if ref_context else ("not-requested" if not args.ref else "unavailable"),
             "dependencyGraphSbom": "skipped" if args.no_sbom else "complete",
             "dependabotAlerts": "skipped" if args.no_alerts else "complete",
+            "sracAssertionImport": "imported" if args.assertions else "not-provided",
         },
-        "counts": {"dependencies": len(packages), "relationships": len(relationships), "dependabotAlerts": len(alerts)},
+        "counts": {
+            "dependencies": len(packages), "relationships": len(relationships),
+            "dependabotAlerts": len(alerts), "sracAssertions": len(assertions),
+        },
         "limitations": [
             "Coverage is limited to data visible to the GitHub token and enabled repository features.",
             "Repository-level SBOM and Dependabot alert snapshots are not proven to correspond to the optional requested ref.",
             "A GitHub dependency graph SBOM represents graph-known dependencies, not necessarily every built or deployed artifact.",
+            "Dependabot alert package matches are candidates only; the alert does not prove the vulnerable version is present in the SBOM.",
             "Dependabot alerts do not establish safety relevance or safety impact.",
+            "Imported SRAC assertions are not modified; their import profile must be mapped to the governing SRAC exchange contract before production use.",
             "No source-side safety decisions are created or changed.",
         ],
     }
@@ -122,7 +144,79 @@ def export(args: argparse.Namespace) -> Path:
         raw["dependency-sbom.spdx.json"] = sbom
     if not args.no_alerts:
         raw["dependabot-alerts.json"] = raw_alerts
+    if raw_assertions is not None:
+        raw["srac-assertions-input.json"] = raw_assertions
     return write_package(args.output, evidence, coverage, raw)
+
+
+def demo(output: str) -> Path:
+    """Generate a synthetic end-to-end package; no GitHub requests are made."""
+    captured = datetime.now(timezone.utc).isoformat()
+    sbom = {
+        "SPDXID": "SPDXRef-DOCUMENT", "spdxVersion": "SPDX-2.3",
+        "name": "synthetic/acme-control", "dataLicense": "CC0-1.0",
+        "documentNamespace": "https://example.invalid/srac/synthetic-demo",
+        "packages": [{
+            "SPDXID": "SPDXRef-Package-Requests", "name": "requests", "versionInfo": "2.31.0",
+            "downloadLocation": "NOASSERTION", "licenseDeclared": "Apache-2.0",
+            "externalRefs": [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl",
+                              "referenceLocator": "pkg:pypi/requests@2.31.0"}],
+        }],
+        "relationships": [{"relationshipType": "DEPENDS_ON", "spdxElementId": "SPDXRef-Repository",
+                           "relatedSpdxElement": "SPDXRef-Package-Requests"}],
+    }
+    raw_alerts = [{
+        "number": 12, "state": "open", "html_url": "https://github.com/example/synthetic/security/dependabot/12",
+        "created_at": captured, "updated_at": captured,
+        "dependency": {"package": {"ecosystem": "pip", "name": "requests"}, "manifest_path": "requirements.txt",
+                       "scope": "runtime", "relationship": "direct", "version_requirement": ">=2.0"},
+        "security_advisory": {"ghsa_id": "GHSA-SYNTHETIC", "summary": "Synthetic demonstration advisory",
+                              "severity": "high", "cvss": {"score": 7.5},
+                              "epss": {"percentage": 0.12, "percentile": 0.7}},
+        "security_vulnerability": {"vulnerable_version_range": "<2.32.0",
+                                   "first_patched_version": {"identifier": "2.32.0"}},
+    }]
+    packages, relationships = normalize_spdx(sbom)
+    alerts = correlate_alerts(packages, raw_alerts)
+    with tempfile.TemporaryDirectory() as tmp:
+        assertion_path = Path(tmp) / "assertions.json"
+        assertion_path.write_text(json.dumps({
+            "profile": "srac-github-assertion-import/v1",
+            "assertions": [{
+                "assertionId": "SRAC-DEMO-001",
+                "subject": {"purl": "pkg:pypi/requests@2.31.0"},
+                "determinationStatus": "approved",
+                "safetyRelevance": "moderate",
+                "rationale": "Synthetic example only; this is not a real engineering determination.",
+                "evidenceReferences": ["DEMO-REQ-001"],
+                "provenance": {"system": "Synthetic SRAC Demo", "artifactId": "DEMO-REQ-001",
+                               "revision": "1", "approvedBy": "Example Reviewer",
+                               "approvedAt": captured},
+            }],
+        }), encoding="utf-8")
+        assertions, assertion_summary, raw_assertions = _assertion_input(str(assertion_path), packages)
+    evidence = {
+        "schemaVersion": "1.0", "adapter": {"name": "srac-github-dependency", "version": __version__},
+        "source": {"system": "synthetic", "repository": "example/synthetic-control",
+                   "capturedAt": captured, "revisionBinding": "synthetic-demo-only"},
+        "dependencies": packages, "dependencyRelationships": relationships,
+        "vulnerabilityAlerts": alerts, "safetyAssertions": assertions,
+        "assertionImport": assertion_summary,
+        "safetyDeterminationPolicy": "Synthetic demonstration data only; adapter does not create or approve safety determinations.",
+    }
+    coverage = {
+        "status": "synthetic", "repository": "example/synthetic-control", "capturedAt": captured,
+        "sources": {"repositoryMetadata": "synthetic", "dependencyGraphSbom": "synthetic",
+                    "dependabotAlerts": "synthetic", "sracAssertionImport": "synthetic"},
+        "counts": {"dependencies": len(packages), "relationships": len(relationships),
+                   "dependabotAlerts": len(alerts), "sracAssertions": len(assertions)},
+        "limitations": ["All content is synthetic and must not be used as product, audit, or compliance evidence."],
+    }
+    return write_package(output, evidence, coverage, {
+        "repository-metadata.json": {"full_name": "example/synthetic-control", "source": "synthetic"},
+        "dependency-sbom.spdx.json": sbom, "dependabot-alerts.json": raw_alerts,
+        "srac-assertions-input.json": raw_assertions,
+    })
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -136,10 +230,14 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print("Package integrity verified (hashes only; authenticity is not established).")
             return 0
+        if args.command == "demo":
+            path = demo(args.output)
+            print(f"Synthetic demonstration package written: {path}")
+            return 0
         path = export(args)
         print(f"Evidence package written: {path}")
         return 0
-    except (GitHubAPIError, OSError, ValueError) as exc:
+    except (AssertionImportError, GitHubAPIError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
