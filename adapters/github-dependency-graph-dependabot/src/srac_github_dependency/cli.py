@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -22,7 +22,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--repository", required=True, help="GitHub repository in OWNER/REPO form")
     export.add_argument("--ref", help="Optional commit or ref captured as context; does not pin repository-level SBOM or alert snapshot")
     export.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
-    export.add_argument("--alerts-state", choices=("open", "closed", "dismissed", "fixed", "all"), default="all")
+    export.add_argument("--alerts-state", choices=("open", "dismissed", "fixed", "auto_dismissed", "all"), default="all")
     export.add_argument("--no-sbom", action="store_true", help="Skip SBOM generation")
     export.add_argument("--no-alerts", action="store_true", help="Skip Dependabot alerts")
     export.add_argument("--api-url", default="https://api.github.com", help=argparse.SUPPRESS)
@@ -39,9 +39,14 @@ def export(args: argparse.Namespace) -> Path:
     client = GitHubClient(api_url=args.api_url)
     repository = client.repository(owner, repo)
     captured_at = datetime.now(timezone.utc).isoformat()
+    default_branch_commit = None
+    if repository.get("default_branch"):
+        branch_ref = urllib.parse.quote(repository["default_branch"], safe="")
+        default_branch_commit = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
     ref_context = None
     if args.ref:
-        ref_context = client.get_json(f"/repos/{owner}/{repo}/commits/{args.ref}")
+        requested_ref = urllib.parse.quote(args.ref, safe="")
+        ref_context = client.get_json(f"/repos/{owner}/{repo}/commits/{requested_ref}")
     sbom = None if args.no_sbom else client.sbom(owner, repo)
     raw_alerts = [] if args.no_alerts else client.dependabot_alerts(owner, repo, args.alerts_state)
     packages, relationships = normalize_spdx(sbom or {})
@@ -56,7 +61,8 @@ def export(args: argparse.Namespace) -> Path:
             "repositoryUrl": repository.get("html_url"),
             "defaultBranch": repository.get("default_branch"),
             "visibility": repository.get("visibility"),
-            "observedHeadShaBefore": repository.get("default_branch") and repository.get("pushed_at"),
+            "observedHeadShaBefore": (default_branch_commit or {}).get("sha"),
+            "observedPushedAt": repository.get("pushed_at"),
             "requestedRef": args.ref,
             "requestedRefSha": (ref_context or {}).get("sha"),
             "capturedAt": captured_at,
@@ -74,6 +80,8 @@ def export(args: argparse.Namespace) -> Path:
         "capturedAt": captured_at,
         "sources": {
             "repositoryMetadata": "complete",
+            "defaultBranchCommitContext": "complete" if default_branch_commit else "unavailable",
+            "requestedRefContext": "complete" if ref_context else ("not-requested" if not args.ref else "unavailable"),
             "dependencyGraphSbom": "skipped" if args.no_sbom else "complete",
             "dependabotAlerts": "skipped" if args.no_alerts else "complete",
         },
@@ -87,6 +95,10 @@ def export(args: argparse.Namespace) -> Path:
         ],
     }
     raw = {"repository-metadata.json": repository}
+    if default_branch_commit is not None:
+        raw["default-branch-commit.json"] = default_branch_commit
+    if ref_context is not None:
+        raw["requested-ref-commit.json"] = ref_context
     if sbom is not None:
         raw["dependency-sbom.spdx.json"] = sbom
     if not args.no_alerts:
