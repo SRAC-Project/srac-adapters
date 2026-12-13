@@ -1,0 +1,17 @@
+{
+  "profile": "srac-component-observation-import/v1",
+  "observations": [{
+    "observationId": "SCANOSS-OBS-001",
+    "componentPurl": "pkg:pypi/requests@2.31.0",
+    "filePath": "src/network/http_client.py",
+    "evidenceType": "component-match",
+    "confidence": 0.98,
+    "provenance": {
+      "system": "SCANOSS",
+      "artifactId": "scan-project-123",
+      "revision": "a1b2c3d4",
+      "commitSha": "a1b2c3d4",
+      "capturedAt": "2026-12-12T15:00:00Z"
+    }
+  }]
+}
