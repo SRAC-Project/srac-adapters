@@ -92,8 +92,14 @@ class GitHubClient:
         return items
 
     def sbom(self, owner: str, repo: str) -> dict:
-        # GitHub's asynchronous API: request generation, then fetch the report.
-        generated = self.get_json(f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}/dependency-graph/sbom/generate-report")
+        # GitHub returns 201 Created with a URL for the asynchronous report.
+        generation_url = (
+            f"/repos/{urllib.parse.quote(owner)}/{urllib.parse.quote(repo)}"
+            "/dependency-graph/sbom/generate-report"
+        )
+        status, generated, _ = self._request(self.api_url + generation_url)
+        if status not in (200, 201) or not isinstance(generated, dict):
+            raise GitHubAPIError(f"SBOM generation failed: HTTP {status}")
         report_url = generated.get("sbom_url") or generated.get("url")
         if not report_url:
             raise GitHubAPIError("SBOM generation response did not contain sbom_url")
