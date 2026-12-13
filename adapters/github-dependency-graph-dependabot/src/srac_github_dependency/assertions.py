@@ -40,6 +40,7 @@ def load_assertions(path: str | Path, packages: list[dict]) -> tuple[list[dict],
             by_source_id.setdefault(package["sourceId"], []).append(package)
 
     imported = []
+    seen_ids: set[str] = set()
     for index, item in enumerate(assertions):
         prefix = f"assertions[{index}]"
         if not isinstance(item, dict):
@@ -47,18 +48,26 @@ def load_assertions(path: str | Path, packages: list[dict]) -> tuple[list[dict],
         for field in ("assertionId", "subject", "determinationStatus", "safetyRelevance", "rationale", "provenance"):
             if field not in item:
                 raise AssertionImportError(f"{prefix}.{field} is required")
-        if not isinstance(item["assertionId"], str) or not item["assertionId"].strip():
+        assertion_id = item["assertionId"]
+        if not isinstance(assertion_id, str) or not assertion_id.strip():
             raise AssertionImportError(f"{prefix}.assertionId must be a non-empty string")
-        if item["determinationStatus"] not in ALLOWED_DETERMINATIONS:
+        if assertion_id in seen_ids:
+            raise AssertionImportError(f"{prefix}.assertionId is duplicated: {assertion_id}")
+        seen_ids.add(assertion_id)
+        if not isinstance(item["determinationStatus"], str) or item["determinationStatus"] not in ALLOWED_DETERMINATIONS:
             raise AssertionImportError(f"{prefix}.determinationStatus is not supported")
-        if item["safetyRelevance"] not in ALLOWED_RELEVANCE:
+        if not isinstance(item["safetyRelevance"], str) or item["safetyRelevance"] not in ALLOWED_RELEVANCE:
             raise AssertionImportError(f"{prefix}.safetyRelevance is not supported")
         if item["determinationStatus"] == "undetermined" and item["safetyRelevance"] != "undetermined":
             raise AssertionImportError(f"{prefix}: undetermined status requires undetermined safetyRelevance")
         if not isinstance(item["rationale"], str) or not item["rationale"].strip():
             raise AssertionImportError(f"{prefix}.rationale must be a non-empty string")
         subject = item["subject"]
-        if not isinstance(subject, dict) or not (subject.get("purl") or subject.get("githubDependencySourceId")):
+        if not isinstance(subject, dict):
+            raise AssertionImportError(f"{prefix}.subject must be an object")
+        purl = subject.get("purl")
+        source_id = subject.get("githubDependencySourceId")
+        if not (isinstance(purl, str) and purl.strip()) and not (isinstance(source_id, str) and source_id.strip()):
             raise AssertionImportError(f"{prefix}.subject must identify a dependency by purl or githubDependencySourceId")
         provenance = item["provenance"]
         if not isinstance(provenance, dict):
@@ -70,13 +79,21 @@ def load_assertions(path: str | Path, packages: list[dict]) -> tuple[list[dict],
             for field in ("approvedBy", "approvedAt"):
                 if not isinstance(provenance.get(field), str) or not provenance[field].strip():
                     raise AssertionImportError(f"{prefix}: approved assertions require provenance.{field}")
-        if "evidenceReferences" in item and not isinstance(item["evidenceReferences"], list):
-            raise AssertionImportError(f"{prefix}.evidenceReferences must be an array")
+        if "evidenceReferences" in item:
+            refs = item["evidenceReferences"]
+            if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+                raise AssertionImportError(f"{prefix}.evidenceReferences must be an array of strings")
 
-        purl_matches = by_purl.get(subject.get("purl"), []) if subject.get("purl") else []
-        id_matches = by_source_id.get(subject.get("githubDependencySourceId"), []) if subject.get("githubDependencySourceId") else []
-        if purl_matches and id_matches and {p.get("sourceId") for p in purl_matches} != {p.get("sourceId") for p in id_matches}:
-            matches, status = [], "conflicting-subject-identifiers"
+        purl_matches = by_purl.get(purl, []) if isinstance(purl, str) else []
+        id_matches = by_source_id.get(source_id, []) if isinstance(source_id, str) else []
+        if purl and source_id:
+            purl_ids = {p.get("sourceId") for p in purl_matches}
+            source_ids = {p.get("sourceId") for p in id_matches}
+            if not purl_matches or not id_matches or purl_ids != source_ids:
+                matches, status = [], "conflicting-subject-identifiers"
+            else:
+                matches = purl_matches
+                status = "matched-exactly" if len(matches) == 1 else "ambiguous"
         else:
             candidates = purl_matches or id_matches
             if len(candidates) == 1:
