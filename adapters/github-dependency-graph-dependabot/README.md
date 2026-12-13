@@ -68,7 +68,7 @@ Set `GITHUB_TOKEN` or `GH_TOKEN` in the environment. Use a fine-grained token sc
 - Contents: read (commit context and Dependency Graph SBOM).
 - Dependabot alerts: read (alert retrieval).
 
-GitHub documents Contents read for SBOM generation/retrieval and Dependabot alerts read for alert listing. Public repositories may permit some calls without authentication. Organization policy, repository visibility and GitHub Enterprise configuration can affect access. Never put tokens in command-line arguments, mappings, fixtures, logs or evidence.
+GitHub documents Contents read for SBOM generation/retrieval and Dependabot alerts read for alert listing. GitHub currently notes that the Dependabot alerts REST API is in public preview and may change. Public repositories may permit some calls without authentication. Organization policy, repository visibility and GitHub Enterprise configuration can affect access. Never put tokens in command-line arguments, mappings, fixtures, logs or evidence.
 
 ## Export
 
