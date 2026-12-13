@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import __version__
 from .assertions import AssertionImportError, load_assertions
+from .auth import GitHubAuthError, resolve_token
 from .client import GitHubAPIError, GitHubClient
 from .normalize import correlate_alerts, normalize_spdx
 from .package import verify_package, write_package
@@ -50,7 +51,7 @@ def export(args: argparse.Namespace) -> Path:
     if len(parts) != 2 or not all(parts):
         raise ValueError("--repository must be OWNER/REPO")
     owner, repo = parts
-    client = GitHubClient(api_url=args.api_url)
+    client = GitHubClient(token=resolve_token(args.api_url), api_url=args.api_url)
     collection_started_at = datetime.now(timezone.utc).isoformat()
     repository = client.repository(owner, repo)
     default_branch_commit_before = None
@@ -237,7 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         path = export(args)
         print(f"Evidence package written: {path}")
         return 0
-    except (AssertionImportError, GitHubAPIError, OSError, ValueError) as exc:
+    except (AssertionImportError, GitHubAPIError, GitHubAuthError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
