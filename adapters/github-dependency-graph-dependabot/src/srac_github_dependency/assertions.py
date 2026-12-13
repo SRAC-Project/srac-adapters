@@ -65,6 +65,9 @@ def load_assertions(path: str | Path, packages: list[dict]) -> tuple[list[dict],
         subject = item["subject"]
         if not isinstance(subject, dict):
             raise AssertionImportError(f"{prefix}.subject must be an object")
+        unknown_subject_fields = set(subject) - {"purl", "githubDependencySourceId"}
+        if unknown_subject_fields:
+            raise AssertionImportError(f"{prefix}.subject contains unsupported fields: {sorted(unknown_subject_fields)}")
         purl = subject.get("purl")
         source_id = subject.get("githubDependencySourceId")
         if not (isinstance(purl, str) and purl.strip()) and not (isinstance(source_id, str) and source_id.strip()):
