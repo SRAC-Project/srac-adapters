@@ -80,7 +80,18 @@ srac-github-dependency export --repository OWNER/REPO --allow-partial --output e
 srac-github-dependency verify exports/owner-repo
 ```
 
-The adapter uses GitHub's asynchronous SBOM report workflow: request generation, then poll the returned report URL until SPDX JSON is available. The older synchronous SBOM endpoint is not used. Dependabot alerts are paginated using GitHub's response Link header. API calls use HTTPS and bounded retries for transient failures.
+The adapter uses GitHub's asynchronous SBOM report workflow: request generation, then poll the returned report URL until SPDX JSON is available. The older synchronous SBOM endpoint is not used. Dependabot alerts are paginated using GitHub's response Link header. API calls use HTTPS, bounded retries for transient failures, and strip authorization/cookie headers on cross-origin redirects.
+
+For GitHub Enterprise Server, set the API base URL and a REST API version supported by that server:
+
+```sh
+srac-github-dependency export --repository OWNER/REPO \
+  --api-url https://github.example.com/api/v3 \
+  --api-version 2022-11-28 \
+  --output exports/owner-repo
+```
+
+Check the target GHES release's API support before use; availability of the asynchronous SBOM and Dependabot endpoints varies by GitHub product/version.
 
 By default, an unavailable requested evidence source fails the export and no package
 is published. Use `--allow-partial` when you explicitly want a package that records
