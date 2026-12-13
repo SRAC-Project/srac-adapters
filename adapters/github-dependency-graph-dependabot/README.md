@@ -125,6 +125,31 @@ Supported determination states are `approved`, `pending-review` and `undetermine
 
 **Interoperability boundary:** this import profile is an implementation bridge, not a declaration that this JSON shape is the published canonical SRAC API/schema. Before production use, map the profile to the authoritative SRAC exchange contract and validate it with the SRAC API owner. The adapter imports assertions without creating, changing or approving them. It preserves the raw input file and provenance in the evidence package.
 
+## Import external component observations (for example, SCANOSS)
+
+A scanner can provide component/file-level observations in the adapter-local
+normalized profile documented by [the JSON Schema](schemas/srac-component-observation-import.schema.json).
+Pass the normalized export alongside the GitHub evidence and optional SRAC assertions:
+
+```sh
+srac-github-dependency export --repository OWNER/REPO \
+  --component-evidence scanoss-observations.json \
+  --assertions approved-srac-assertions.json \
+  --output exports/owner-repo-cross-source
+```
+
+Each observation carries an exact component PURL, source file path, scanner/source
+identity, artifact and revision provenance, and optional match confidence. The
+adapter associates observations with the SBOM only by exact PURL. Unmatched and
+ambiguous observations remain in the package with explicit status. A file match or
+scanner confidence is software-identification evidence; it does not make a component
+safety relevant.
+
+This is a normalized exchange bridge, **not a claim that the file is a native SCANOSS
+export or a supported SCANOSS API integration**. A production SCANOSS connector must
+map the vendor's actual output and preserve its original payload, identifiers and
+revision semantics before using this profile.
+
 ## Evidence package
 
 A successful export creates a new directory and refuses to overwrite an existing one:
