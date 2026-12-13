@@ -76,10 +76,17 @@ GitHub documents Contents read for SBOM generation/retrieval and Dependabot aler
 srac-github-dependency export --repository OWNER/REPO --output exports/owner-repo
 srac-github-dependency export --repository OWNER/REPO --ref 0123456789abcdef --output exports/owner-repo-commit
 srac-github-dependency export --repository OWNER/REPO --no-alerts --output exports/sbom-only
+srac-github-dependency export --repository OWNER/REPO --allow-partial --output exports/partial
 srac-github-dependency verify exports/owner-repo
 ```
 
 The adapter uses GitHub's asynchronous SBOM report workflow: request generation, then poll the returned report URL until SPDX JSON is available. The older synchronous SBOM endpoint is not used. Dependabot alerts are paginated using GitHub's response Link header. API calls use HTTPS and bounded retries for transient failures.
+
+By default, an unavailable requested evidence source fails the export and no package
+is published. Use `--allow-partial` when you explicitly want a package that records
+unavailable sources and the associated API error; its coverage status is `partial`.
+A missing alert endpoint or unavailable Dependency Graph must never be interpreted as
+an empty alert list or an empty dependency graph.
 
 The optional `--ref` records commit context; it does not pin the repository-level SBOM or alert snapshot to that commit. The adapter records default-branch head SHA before and after collection and marks the package `inconsistent` if the observed head changes during capture. A stable head still does not prove that the SBOM or alerts are commit-pinned.
 
