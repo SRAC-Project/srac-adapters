@@ -7,6 +7,7 @@ from unittest.mock import patch
 from srac_github_dependency.assertions import AssertionImportError, load_assertions
 from srac_github_dependency.cli import demo, _parser, export
 from srac_github_dependency.client import GitHubAPIError
+from srac_github_dependency.component_evidence import load_component_observations
 from srac_github_dependency.normalize import normalize_spdx, normalize_alert, correlate_alerts
 from srac_github_dependency.package import verify_package, write_package
 
@@ -95,6 +96,45 @@ class AssertionImportTests(unittest.TestCase):
         self.assertEqual(summary["unmatchedCount"], 1)
 
 
+class ComponentEvidenceTests(unittest.TestCase):
+    def test_component_observation_matches_exact_purl(self):
+        packages = [{"sourceId": "SPDXRef-1", "purl": "pkg:pypi/requests@2.31.0"}]
+        payload = {
+            "profile": "srac-component-observation-import/v1",
+            "observations": [{
+                "observationId": "SCAN-1",
+                "componentPurl": "pkg:pypi/requests@2.31.0",
+                "filePath": "src/client.py",
+                "provenance": {"system": "SCANOSS", "artifactId": "repo-1", "revision": "abc123"},
+                "confidence": 0.99
+            }]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "scanoss.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            observations, summary, raw = load_component_observations(source, packages)
+        self.assertEqual(observations[0]["association"]["status"], "matched-exactly")
+        self.assertEqual(observations[0]["association"]["dependencySourceIds"], ["SPDXRef-1"])
+        self.assertEqual(summary["matchedCount"], 1)
+        self.assertEqual(raw, payload)
+
+    def test_component_observation_rejects_invalid_confidence(self):
+        payload = {
+            "profile": "srac-component-observation-import/v1",
+            "observations": [{
+                "observationId": "SCAN-1", "componentPurl": "pkg:pypi/requests@2.31.0",
+                "filePath": "src/client.py", "confidence": 1.2,
+                "provenance": {"system": "SCANOSS", "artifactId": "repo-1", "revision": "abc123"}
+            }]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "scanoss.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            from srac_github_dependency.component_evidence import ComponentEvidenceImportError
+            with self.assertRaises(ComponentEvidenceImportError):
+                load_component_observations(source, [])
+
+    
 class PartialExportTests(unittest.TestCase):
     def test_allow_partial_records_unavailable_sources(self):
         class FakeClient:
@@ -166,6 +206,7 @@ class PackageTests(unittest.TestCase):
             evidence = json.loads((output / "evidence.json").read_text(encoding="utf-8"))
             self.assertEqual(evidence["source"]["system"], "synthetic")
             self.assertEqual(evidence["safetyAssertions"][0]["association"]["status"], "matched-exactly")
+            self.assertEqual(evidence["componentObservations"][0]["association"]["status"], "matched-exactly")
 
 
 if __name__ == "__main__":
