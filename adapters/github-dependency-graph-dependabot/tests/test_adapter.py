@@ -93,6 +93,15 @@ class AssertionImportTests(unittest.TestCase):
         self.assertEqual(summary["unmatchedCount"], 1)
 
 
+class ProfileFileTests(unittest.TestCase):
+    def test_assertion_schema_and_example_are_valid_json(self):
+        root = Path(__file__).resolve().parents[1]
+        schema = json.loads((root / "schemas" / "srac-github-assertion-import.schema.json").read_text(encoding="utf-8"))
+        example = json.loads((root / "examples" / "srac-assertions.example.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["profile"]["const"], example["profile"])
+        self.assertEqual(len(example["assertions"]), 1)
+
+
 class PackageTests(unittest.TestCase):
     def test_write_and_verify_package(self):
         with tempfile.TemporaryDirectory() as tmp:
