@@ -70,9 +70,9 @@ class ClientTests(unittest.TestCase):
         client._request = unittest.mock.Mock(side_effect=[
             (201, {"sbom_url": "https://api.github.com/report/uuid"}, {}),
             (202, None, {}),
-            (200, {"sbom": {"packages": []}}, {}),
+            (200, {"sbom": {"spdxVersion": "SPDX-2.3", "packages": []}}, {}),
         ])
-        self.assertEqual(client.sbom("acme", "widget"), {"packages": []})
+        self.assertEqual(client.sbom("acme", "widget"), {"spdxVersion": "SPDX-2.3", "packages": []})
         self.assertEqual(client._request.call_count, 3)
         mocked_sleep.assert_called_once_with(0)
 
