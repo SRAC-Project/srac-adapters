@@ -51,6 +51,12 @@ def load_component_observations(path: str | Path, packages: list[dict]) -> tuple
             raise ComponentEvidenceImportError(f"{prefix}.componentPurl must be a package URL")
         if not isinstance(observation["filePath"], str) or not observation["filePath"].strip():
             raise ComponentEvidenceImportError(f"{prefix}.filePath must be a non-empty string")
+        if "confidence" in observation:
+            confidence = observation["confidence"]
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                raise ComponentEvidenceImportError(f"{prefix}.confidence must be a number between 0 and 1")
+        if "evidenceType" in observation and not isinstance(observation["evidenceType"], str):
+            raise ComponentEvidenceImportError(f"{prefix}.evidenceType must be a string")
         provenance = observation["provenance"]
         if not isinstance(provenance, dict):
             raise ComponentEvidenceImportError(f"{prefix}.provenance must be an object")
