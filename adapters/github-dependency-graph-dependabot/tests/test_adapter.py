@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from srac_github_dependency.normalize import normalize_spdx, normalize_alert
+from srac_github_dependency.assertions import AssertionImportError, load_assertions
+from srac_github_dependency.cli import demo
+from srac_github_dependency.normalize import normalize_spdx, normalize_alert, correlate_alerts
 from srac_github_dependency.package import verify_package, write_package
 
 
@@ -19,15 +21,76 @@ class NormalizeTests(unittest.TestCase):
         self.assertEqual(packages[0]["purl"], "pkg:pypi/requests@2.31.0")
         self.assertEqual(relationships[0]["type"], "DEPENDS_ON")
 
-    def test_alert_is_not_safety_determination(self):
+    def test_alert_is_not_safety_determination_and_preserves_epss(self):
         item = normalize_alert({
             "number": 7, "state": "open",
             "dependency": {"package": {"ecosystem": "npm", "name": "left-pad"}, "manifest_path": "package.json"},
-            "security_advisory": {"ghsa_id": "GHSA-test", "severity": "high"},
+            "security_advisory": {"ghsa_id": "GHSA-test", "severity": "high",
+                                  "epss": {"percentage": 0.4},
+                                  "cvss_severities": {"cvss_v4": {"score": 8.0}}},
             "security_vulnerability": {"vulnerable_version_range": "< 1.0.0"}
         })
         self.assertEqual(item["safetyRelevance"], "undetermined")
         self.assertEqual(item["vulnerability"]["ghsaId"], "GHSA-test")
+        self.assertEqual(item["vulnerability"]["epss"]["percentage"], 0.4)
+        self.assertEqual(item["vulnerability"]["cvssSeverities"]["cvss_v4"]["score"], 8.0)
+
+    def test_alert_candidate_does_not_claim_version_match(self):
+        packages = [{"sourceId": "SPDXRef-A", "name": "requests", "purl": "pkg:pypi/requests@2.31.0"}]
+        alerts = [{
+            "number": 1, "dependency": {"package": {"ecosystem": "pip", "name": "requests"}},
+            "security_advisory": {}, "security_vulnerability": {}
+        }]
+        result = correlate_alerts(packages, alerts)[0]
+        self.assertEqual(result["candidatePackageSourceIds"], ["SPDXRef-A"])
+        self.assertEqual(result["matchStatus"], "candidate-only-version-not-verified")
+
+
+class AssertionImportTests(unittest.TestCase):
+    def _payload(self, status="approved"):
+        provenance = {"system": "Polarion", "artifactId": "REQ-12", "revision": "B"}
+        if status == "approved":
+            provenance.update({"approvedBy": "reviewer-1", "approvedAt": "2026-12-01T10:00:00Z"})
+        return {
+            "profile": "srac-github-assertion-import/v1",
+            "assertions": [{
+                "assertionId": "SRAC-12", "subject": {"purl": "pkg:pypi/requests@2.31.0"},
+                "determinationStatus": status,
+                "safetyRelevance": "moderate" if status == "approved" else "undetermined",
+                "rationale": "Reviewed engineering traceability.",
+                "provenance": provenance,
+            }]
+        }
+
+    def test_approved_assertion_is_associated_without_rewriting_source(self):
+        packages = [{"sourceId": "SPDXRef-A", "purl": "pkg:pypi/requests@2.31.0"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "assertions.json"
+            source.write_text(json.dumps(self._payload()), encoding="utf-8")
+            items, summary = load_assertions(source, packages)
+        self.assertEqual(items[0]["association"]["status"], "matched-exactly")
+        self.assertTrue(items[0]["importedWithoutModification"])
+        self.assertEqual(summary["approvedCount"], 1)
+
+    def test_approved_assertion_requires_approval_provenance(self):
+        payload = self._payload()
+        del payload["assertions"][0]["provenance"]["approvedBy"]
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "assertions.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaises(AssertionImportError):
+                load_assertions(source, [])
+
+    def test_unmatched_assertion_is_preserved_not_dropped(self):
+        packages = [{"sourceId": "SPDXRef-A", "purl": "pkg:pypi/requests@2.31.0"}]
+        payload = self._payload()
+        payload["assertions"][0]["subject"]["purl"] = "pkg:npm/other@1.0"
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "assertions.json"
+            source.write_text(json.dumps(payload), encoding="utf-8")
+            items, summary = load_assertions(source, packages)
+        self.assertEqual(items[0]["association"]["status"], "unmatched")
+        self.assertEqual(summary["unmatchedCount"], 1)
 
 
 class PackageTests(unittest.TestCase):
@@ -45,6 +108,21 @@ class PackageTests(unittest.TestCase):
             output.mkdir()
             with self.assertRaises(FileExistsError):
                 write_package(output, {}, {}, {})
+
+    def test_unmanifested_file_is_detected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "capture"
+            write_package(output, {}, {}, {})
+            (output / "unexpected.txt").write_text("untracked", encoding="utf-8")
+            self.assertTrue(any("unmanifested" in error for error in verify_package(output)))
+
+    def test_offline_demo_package_verifies_and_is_labeled_synthetic(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = demo(str(Path(tmp) / "demo"))
+            self.assertEqual(verify_package(output), [])
+            evidence = json.loads((output / "evidence.json").read_text(encoding="utf-8"))
+            self.assertEqual(evidence["source"]["system"], "synthetic")
+            self.assertEqual(evidence["safetyAssertions"][0]["association"]["status"], "matched-exactly")
 
 
 if __name__ == "__main__":
