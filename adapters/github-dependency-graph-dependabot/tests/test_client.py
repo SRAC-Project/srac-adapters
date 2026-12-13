@@ -2,6 +2,8 @@ import unittest
 from unittest.mock import patch
 
 from srac_github_dependency.client import GitHubClient
+from srac_github_dependency.transport import SafeRedirectHandler
+from urllib.request import Request
 
 
 class FakeResponse:
@@ -22,7 +24,28 @@ class FakeResponse:
 
 
 class ClientTests(unittest.TestCase):
-    @patch("srac_github_dependency.client.urllib.request.urlopen")
+    def test_cross_origin_redirect_strips_credentials(self):
+        request = Request(
+            "https://api.github.com/repos/acme/widget",
+            headers={"Authorization": "Bearer secret", "Cookie": "session=secret"},
+        )
+        redirected = SafeRedirectHandler().redirect_request(
+            request, None, 302, "Found", {}, "https://downloads.example/report.json"
+        )
+        self.assertIsNone(redirected.get_header("Authorization"))
+        self.assertIsNone(redirected.get_header("Cookie"))
+
+    def test_same_origin_redirect_preserves_authorization(self):
+        request = Request(
+            "https://api.github.com/repos/acme/widget",
+            headers={"Authorization": "Bearer secret"},
+        )
+        redirected = SafeRedirectHandler().redirect_request(
+            request, None, 302, "Found", {}, "https://api.github.com/repos/acme/widget/report"
+        )
+        self.assertEqual(redirected.get_header("Authorization"), "Bearer secret")
+
+    @patch("srac_github_dependency.client.safe_urlopen")
     def test_alerts_follow_link_header(self, mocked_open):
         first = FakeResponse(
             [{"number": 1}],
@@ -38,7 +61,7 @@ class ClientTests(unittest.TestCase):
         first_url = mocked_open.call_args_list[0].args[0].full_url
         self.assertNotIn("state=", first_url)
 
-    @patch("srac_github_dependency.client.urllib.request.urlopen")
+    @patch("srac_github_dependency.client.safe_urlopen")
     def test_alerts_state_filter_is_explicit(self, mocked_open):
         mocked_open.return_value = FakeResponse(
             [{"number": 3}], {"Content-Type": "application/json"}
@@ -56,7 +79,7 @@ class ClientTests(unittest.TestCase):
             client.sbom("acme", "widget")
         self.assertEqual(client._request.call_count, 1)
 
-    @patch("srac_github_dependency.client.urllib.request.urlopen")
+    @patch("srac_github_dependency.client.safe_urlopen")
     def test_bearer_token_is_not_sent_to_a_different_origin(self, mocked_open):
         mocked_open.return_value = FakeResponse({"ok": True}, {"Content-Type": "application/json"})
         client = GitHubClient(token="sensitive-token")
