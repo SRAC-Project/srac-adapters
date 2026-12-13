@@ -174,7 +174,7 @@ A successful export creates a new directory and refuses to overwrite an existing
 - `raw/srac-assertions-input.json` — original assertion import, when supplied.
 - Raw commit-context responses, when requested or available.
 
-Files are serialized deterministically with UTF-8 and a final newline. The package is staged and published only after successful collection. Verification checks hashes, file sizes, symlinks and unmanifested files. Hashes detect byte changes; the manifest is not signed and does not prove origin, authenticity, completeness or regulatory compliance.
+Files are serialized deterministically with UTF-8 and a final newline. The `raw/` directory retains the complete parsed source JSON objects without field normalization, but canonical serialization means these files are not byte-for-byte captures of the HTTP wire responses. The manifest hashes the exact bytes stored in the package. The package is staged and published only after successful collection. Verification checks hashes, file sizes, symlinks and unmanifested files. Hashes detect byte changes; the manifest is not signed and does not prove origin, authenticity, completeness or regulatory compliance.
 
 ## Critical evidence boundaries
 
