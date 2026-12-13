@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SRAC GitHub Adapter Assertion Import Profile",
+  "description": "Adapter-local bridge profile. Not a declaration of the canonical SRAC schema.",
+  "type": "object",
+  "required": ["profile", "assertions"],
+  "properties": {
+    "profile": {"const": "srac-github-assertion-import/v1"},
+    "assertions": {"type": "array", "items": {"$ref": "#/$defs/assertion"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "assertion": {
+      "type": "object",
+      "required": ["assertionId", "subject", "determinationStatus", "safetyRelevance", "rationale", "provenance"],
+      "properties": {
+        "assertionId": {"type": "string", "minLength": 1},
+        "subject": {
+          "type": "object",
+          "properties": {
+            "purl": {"type": "string", "minLength": 1},
+            "githubDependencySourceId": {"type": "string", "minLength": 1}
+          },
+          "anyOf": [{"required": ["purl"]}, {"required": ["githubDependencySourceId"]}],
+          "additionalProperties": false
+        },
+        "determinationStatus": {"enum": ["approved", "pending-review", "undetermined"]},
+        "safetyRelevance": {"enum": ["none", "low", "moderate", "high", "critical", "undetermined"]},
+        "rationale": {"type": "string", "minLength": 1},
+        "evidenceReferences": {"type": "array", "items": {"type": "string"}},
+        "provenance": {
+          "type": "object",
+          "required": ["system", "artifactId", "revision"],
+          "properties": {
+            "system": {"type": "string", "minLength": 1},
+            "artifactId": {"type": "string", "minLength": 1},
+            "revision": {"type": "string", "minLength": 1},
+            "approvedBy": {"type": "string", "minLength": 1},
+            "approvedAt": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"determinationStatus": {"const": "approved"}}, "required": ["determinationStatus"]},
+          "then": {"properties": {"provenance": {"required": ["approvedBy", "approvedAt"]}}}
+        },
+        {
+          "if": {"properties": {"determinationStatus": {"const": "undetermined"}}, "required": ["determinationStatus"]},
+          "then": {"properties": {"safetyRelevance": {"const": "undetermined"}}}
+        }
+      ],
+      "additionalProperties": true
+    }
+  }
+}

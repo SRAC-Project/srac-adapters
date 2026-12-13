@@ -1,0 +1,18 @@
+{
+  "profile": "srac-github-assertion-import/v1",
+  "assertions": [{
+    "assertionId": "SRAC-REQ-1042",
+    "subject": {"purl": "pkg:pypi/requests@2.31.0"},
+    "determinationStatus": "approved",
+    "safetyRelevance": "moderate",
+    "rationale": "Example only: approved assessment linked to an engineering requirement and impact analysis.",
+    "evidenceReferences": ["POL-REQ-1042", "HAZ-17"],
+    "provenance": {
+      "system": "Polarion",
+      "artifactId": "POL-REQ-1042",
+      "revision": "B",
+      "approvedBy": "example-reviewer",
+      "approvedAt": "2026-12-01T10:00:00Z"
+    }
+  }]
+}

@@ -7,3 +7,4 @@ Adapters for exchanging engineering evidence with Safety Relevance Assertion Cap
 - [Jira Cloud](adapters/jira/) exports issue-level engineering and governance evidence.
 - [Jama Connect](adapters/jama/) exports project or baseline evidence, preserving configured assertions and provenance.
 - [Ansys medini analyze](adapters/ansys-medini/) converts ReqIF exports of safety goals and requirements into SRAC evidence.
+- [GitHub Dependency Graph and Dependabot](adapters/github-dependency-graph-dependabot/) exports repository dependency SBOM and vulnerability-alert evidence. It does not determine safety relevance.
