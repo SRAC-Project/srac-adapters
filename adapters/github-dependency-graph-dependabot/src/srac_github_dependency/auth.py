@@ -15,7 +15,7 @@ class GitHubAuthError(RuntimeError):
     """Raised when GitHub App credentials cannot be exchanged for an installation token."""
 
 
-def resolve_token(api_url: str) -> str | None:
+def resolve_token(api_url: str, api_version: str = "2026-03-10") -> str | None:
     """Prefer an explicitly supplied token; otherwise mint a short-lived App token.
 
     GitHub App mode requires the optional PyJWT[crypto] extra and these environment
@@ -60,7 +60,7 @@ def resolve_token(api_url: str) -> str | None:
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {app_jwt}",
             "Content-Type": "application/json",
-            "X-GitHub-Api-Version": "2026-03-10",
+            "X-GitHub-Api-Version": api_version,
             "User-Agent": "SRAC-GitHub-Dependency-Adapter/0.1.0",
         },
         method="POST",
