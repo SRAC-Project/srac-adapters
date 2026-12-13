@@ -13,6 +13,7 @@ from . import __version__
 from .assertions import AssertionImportError, load_assertions
 from .auth import GitHubAuthError, resolve_token
 from .client import GitHubAPIError, GitHubClient
+from .component_evidence import ComponentEvidenceImportError, load_component_observations
 from .normalize import correlate_alerts, normalize_spdx
 from .package import verify_package, write_package
 
@@ -28,6 +29,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
     export.add_argument("--alerts-state", choices=("open", "dismissed", "fixed", "auto_dismissed", "all"), default="all")
     export.add_argument("--assertions", help="Optional JSON file of externally approved SRAC assertions; imported, never created or modified")
+    export.add_argument("--component-evidence", help="Optional normalized external scanner observations (e.g. SCANOSS); exact-PURL linked only")
     export.add_argument("--no-sbom", action="store_true", help="Skip SBOM generation")
     export.add_argument("--no-alerts", action="store_true", help="Skip Dependabot alerts")
     export.add_argument("--allow-partial", action="store_true", help="Publish a partial package if an optional GitHub evidence source is unavailable")
@@ -45,6 +47,12 @@ def _assertion_input(path: str | None, packages: list[dict]) -> tuple[list[dict]
     imported, summary = load_assertions(path, packages)
     raw_payload = json.loads(Path(path).read_text(encoding="utf-8"))
     return imported, summary, raw_payload
+
+
+def _component_evidence_input(path: str | None, packages: list[dict]):
+    if not path:
+        return [], None, None
+    return load_component_observations(path, packages)
 
 
 def export(args: argparse.Namespace) -> Path:
@@ -108,6 +116,9 @@ def export(args: argparse.Namespace) -> Path:
     packages, relationships = normalize_spdx(sbom or {})
     alerts = correlate_alerts(packages, raw_alerts)
     assertions, assertion_summary, raw_assertions = _assertion_input(args.assertions, packages)
+    component_observations, component_summary, raw_component_evidence = _component_evidence_input(
+        args.component_evidence, packages
+    )
     before_sha = (default_branch_commit_before or {}).get("sha")
     after_sha = (default_branch_commit_after or {}).get("sha")
     head_changed = bool(before_sha and after_sha and before_sha != after_sha)
@@ -135,6 +146,8 @@ def export(args: argparse.Namespace) -> Path:
         "vulnerabilityAlerts": alerts,
         "safetyAssertions": assertions,
         "assertionImport": assertion_summary,
+        "componentObservations": component_observations,
+        "componentEvidenceImport": component_summary,
         "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Imported assertions remain attributable to their source and are not approved or altered by this adapter.",
     }
     required_source_statuses = [sbom_status, alerts_status, before_status, after_status, ref_status]
@@ -157,10 +170,12 @@ def export(args: argparse.Namespace) -> Path:
             "dependencyGraphSbom": sbom_status,
             "dependabotAlerts": alerts_status,
             "sracAssertionImport": "imported" if args.assertions else "not-provided",
+            "componentEvidenceImport": "imported" if args.component_evidence else "not-provided",
         },
         "counts": {
             "dependencies": len(packages), "relationships": len(relationships),
             "dependabotAlerts": len(alerts), "sracAssertions": len(assertions),
+            "componentObservations": len(component_observations),
         },
         "errors": collection_errors,
         "limitations": [
@@ -170,6 +185,7 @@ def export(args: argparse.Namespace) -> Path:
             "Dependabot alert package matches are candidates only; the alert does not prove the vulnerable version is present in the SBOM.",
             "Dependabot alerts do not establish safety relevance or safety impact.",
             "Imported SRAC assertions are not modified; their import profile must be mapped to the governing SRAC exchange contract before production use.",
+            "External component observations are linked by exact PURL only; this adapter-local profile is not a native SCANOSS API contract.",
             "No source-side safety decisions are created or changed.",
         ],
     }
@@ -186,6 +202,8 @@ def export(args: argparse.Namespace) -> Path:
         raw["dependabot-alerts.json"] = raw_alerts
     if raw_assertions is not None:
         raw["srac-assertions-input.json"] = raw_assertions
+    if raw_component_evidence is not None:
+        raw["component-observations-input.json"] = raw_component_evidence
     return write_package(args.output, evidence, coverage, raw)
 
 
@@ -235,6 +253,21 @@ def demo(output: str) -> Path:
             }],
         }), encoding="utf-8")
         assertions, assertion_summary, raw_assertions = _assertion_input(str(assertion_path), packages)
+        component_path = Path(tmp) / "components.json"
+        component_path.write_text(json.dumps({
+            "profile": "srac-component-observation-import/v1",
+            "observations": [{
+                "observationId": "SCANOSS-DEMO-001",
+                "componentPurl": "pkg:pypi/requests@2.31.0",
+                "filePath": "src/client.py",
+                "provenance": {"system": "Synthetic SCANOSS Demo", "artifactId": "SCAN-001", "revision": "abc123"},
+                "evidenceType": "component-match",
+                "confidence": 0.98
+            }]
+        }), encoding="utf-8")
+        component_observations, component_summary, raw_component_evidence = _component_evidence_input(
+            str(component_path), packages
+        )
     evidence = {
         "schemaVersion": "1.0", "adapter": {"name": "srac-github-dependency", "version": __version__},
         "source": {"system": "synthetic", "repository": "example/synthetic-control",
@@ -242,6 +275,8 @@ def demo(output: str) -> Path:
         "dependencies": packages, "dependencyRelationships": relationships,
         "vulnerabilityAlerts": alerts, "safetyAssertions": assertions,
         "assertionImport": assertion_summary,
+        "componentObservations": component_observations,
+        "componentEvidenceImport": component_summary,
         "safetyDeterminationPolicy": "Synthetic demonstration data only; adapter does not create or approve safety determinations.",
     }
     coverage = {
@@ -249,13 +284,15 @@ def demo(output: str) -> Path:
         "sources": {"repositoryMetadata": "synthetic", "dependencyGraphSbom": "synthetic",
                     "dependabotAlerts": "synthetic", "sracAssertionImport": "synthetic"},
         "counts": {"dependencies": len(packages), "relationships": len(relationships),
-                   "dependabotAlerts": len(alerts), "sracAssertions": len(assertions)},
+                   "dependabotAlerts": len(alerts), "sracAssertions": len(assertions),
+                   "componentObservations": len(component_observations)},
         "limitations": ["All content is synthetic and must not be used as product, audit, or compliance evidence."],
     }
     return write_package(output, evidence, coverage, {
         "repository-metadata.json": {"full_name": "example/synthetic-control", "source": "synthetic"},
         "dependency-sbom.spdx.json": sbom, "dependabot-alerts.json": raw_alerts,
         "srac-assertions-input.json": raw_assertions,
+        "component-observations-input.json": raw_component_evidence,
     })
 
 
@@ -277,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         path = export(args)
         print(f"Evidence package written: {path}")
         return 0
-    except (AssertionImportError, GitHubAPIError, GitHubAuthError, OSError, ValueError) as exc:
+    except (AssertionImportError, ComponentEvidenceImportError, GitHubAPIError, GitHubAuthError, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2
 
