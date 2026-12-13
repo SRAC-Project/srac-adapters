@@ -30,6 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--assertions", help="Optional JSON file of externally approved SRAC assertions; imported, never created or modified")
     export.add_argument("--no-sbom", action="store_true", help="Skip SBOM generation")
     export.add_argument("--no-alerts", action="store_true", help="Skip Dependabot alerts")
+    export.add_argument("--allow-partial", action="store_true", help="Publish a partial package if an optional GitHub evidence source is unavailable")
     export.add_argument("--api-url", default="https://api.github.com", help=argparse.SUPPRESS)
     demo = sub.add_parser("demo", help="Create a fully synthetic evidence package without network access")
     demo.add_argument("--output", required=True, help="New output directory; existing directories are never overwritten")
@@ -54,20 +55,55 @@ def export(args: argparse.Namespace) -> Path:
     client = GitHubClient(token=resolve_token(args.api_url), api_url=args.api_url)
     collection_started_at = datetime.now(timezone.utc).isoformat()
     repository = client.repository(owner, repo)
+    collection_errors = []
+
+    def optional_source(name: str, operation):
+        try:
+            return operation(), "complete"
+        except GitHubAPIError as exc:
+            if not args.allow_partial:
+                raise
+            collection_errors.append({
+                "source": name,
+                "errorType": type(exc).__name__,
+                "message": str(exc)[:500],
+            })
+            return None, "unavailable"
+
     default_branch_commit_before = None
+    before_status = "not-applicable"
     if repository.get("default_branch"):
         branch_ref = urllib.parse.quote(repository["default_branch"], safe="")
-        default_branch_commit_before = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
+        default_branch_commit_before, before_status = optional_source(
+            "defaultBranchCommitBefore",
+            lambda: client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}"),
+        )
     ref_context = None
+    ref_status = "not-requested"
     if args.ref:
         requested_ref = urllib.parse.quote(args.ref, safe="")
-        ref_context = client.get_json(f"/repos/{owner}/{repo}/commits/{requested_ref}")
-    sbom = None if args.no_sbom else client.sbom(owner, repo)
-    raw_alerts = [] if args.no_alerts else client.dependabot_alerts(owner, repo, args.alerts_state)
+        ref_context, ref_status = optional_source(
+            "requestedRefContext",
+            lambda: client.get_json(f"/repos/{owner}/{repo}/commits/{requested_ref}"),
+        )
+    sbom = None
+    sbom_status = "skipped" if args.no_sbom else "complete"
+    if not args.no_sbom:
+        sbom, sbom_status = optional_source("dependencyGraphSbom", lambda: client.sbom(owner, repo))
+    raw_alerts = []
+    alerts_status = "skipped" if args.no_alerts else "complete"
+    if not args.no_alerts:
+        raw_alerts, alerts_status = optional_source(
+            "dependabotAlerts", lambda: client.dependabot_alerts(owner, repo, args.alerts_state)
+        )
     default_branch_commit_after = None
+    after_status = "not-applicable"
     if repository.get("default_branch"):
         branch_ref = urllib.parse.quote(repository["default_branch"], safe="")
-        default_branch_commit_after = client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}")
+        default_branch_commit_after, after_status = optional_source(
+            "defaultBranchCommitAfter",
+            lambda: client.get_json(f"/repos/{owner}/{repo}/commits/{branch_ref}"),
+        )
     collection_completed_at = datetime.now(timezone.utc).isoformat()
     packages, relationships = normalize_spdx(sbom or {})
     alerts = correlate_alerts(packages, raw_alerts)
@@ -101,7 +137,8 @@ def export(args: argparse.Namespace) -> Path:
         "assertionImport": assertion_summary,
         "safetyDeterminationPolicy": "This adapter does not assign safety relevance, safety criticality, or ASIL. Imported assertions remain attributable to their source and are not approved or altered by this adapter.",
     }
-    status = "inconsistent" if head_changed else ("complete" if not args.no_sbom and not args.no_alerts else "partial")
+    required_source_statuses = [sbom_status, alerts_status]
+    status = "inconsistent" if head_changed else ("complete" if all(s == "complete" for s in required_source_statuses) else "partial")
     coverage = {
         "status": status,
         "repository": repository.get("full_name"),
@@ -113,17 +150,18 @@ def export(args: argparse.Namespace) -> Path:
         },
         "sources": {
             "repositoryMetadata": "complete",
-            "defaultBranchCommitBefore": "complete" if default_branch_commit_before else "unavailable",
-            "defaultBranchCommitAfter": "complete" if default_branch_commit_after else "unavailable",
-            "requestedRefContext": "complete" if ref_context else ("not-requested" if not args.ref else "unavailable"),
-            "dependencyGraphSbom": "skipped" if args.no_sbom else "complete",
-            "dependabotAlerts": "skipped" if args.no_alerts else "complete",
+            "defaultBranchCommitBefore": before_status,
+            "defaultBranchCommitAfter": after_status,
+            "requestedRefContext": ref_status,
+            "dependencyGraphSbom": sbom_status,
+            "dependabotAlerts": alerts_status,
             "sracAssertionImport": "imported" if args.assertions else "not-provided",
         },
         "counts": {
             "dependencies": len(packages), "relationships": len(relationships),
             "dependabotAlerts": len(alerts), "sracAssertions": len(assertions),
         },
+        "errors": collection_errors,
         "limitations": [
             "Coverage is limited to data visible to the GitHub token and enabled repository features.",
             "Repository-level SBOM and Dependabot alert snapshots are not proven to correspond to the optional requested ref.",
