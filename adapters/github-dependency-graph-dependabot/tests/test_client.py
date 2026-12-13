@@ -47,6 +47,23 @@ class ClientTests(unittest.TestCase):
         request = mocked_open.call_args.args[0]
         self.assertIn("state=open", request.full_url)
 
+    def test_sbom_rejects_report_url_on_an_untrusted_origin(self):
+        client = GitHubClient(token="sensitive-token")
+        client._request = unittest.mock.Mock(return_value=(
+            201, {"sbom_url": "https://attacker.example/collect"}, {}
+        ))
+        with self.assertRaisesRegex(Exception, "not on the configured GitHub API origin"):
+            client.sbom("acme", "widget")
+        self.assertEqual(client._request.call_count, 1)
+
+    @patch("srac_github_dependency.client.urllib.request.urlopen")
+    def test_bearer_token_is_not_sent_to_a_different_origin(self, mocked_open):
+        mocked_open.return_value = FakeResponse({"ok": True}, {"Content-Type": "application/json"})
+        client = GitHubClient(token="sensitive-token")
+        client._request("https://downloads.example/report.json")
+        request = mocked_open.call_args.args[0]
+        self.assertIsNone(request.get_header("Authorization"))
+
     @patch("srac_github_dependency.client.time.sleep")
     def test_sbom_accepts_201_and_polls_202(self, mocked_sleep):
         client = GitHubClient(token="test-token", poll_interval=0, max_polls=2)
