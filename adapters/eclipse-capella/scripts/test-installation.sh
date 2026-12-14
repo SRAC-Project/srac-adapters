@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 adapter_root="$(cd "$(dirname "$0")/.." && pwd)"
-test_root="${RUNNER_TEMP}/srac-capella"
+test_root="${RUNNER_TEMP}/srac-capella${SRAC_TEST_SUFFIX:-}"
 mkdir -p "$test_root/product" "$test_root/sample" "$test_root/results"
 mirror=https://ftp2.osuosl.org/pub/eclipse
 curl -fL --retry 3 "$mirror/capella/core/products/releases/7.0.1/capella-7.0.1.202503211540-linux-gtk-x86_64.tar.gz" -o "$test_root/capella.tar.gz"
@@ -13,7 +13,7 @@ launcher="$(find "$test_root/product" -type f -name capella -print -quit)"
 test -n "$launcher"
 chmod +x "$launcher"
 product="$(dirname "$launcher")"
-xvfb-run -a "$launcher" -vm "$JAVA_HOME/bin/java" -nosplash -application org.eclipse.equinox.p2.director -repository "file:$adapter_root/repository/target/repository" -installIU org.srac.adapter.capella.feature.feature.group -consoleLog
+xvfb-run -a "$launcher" -vm "$JAVA_HOME/bin/java" -nosplash -application org.eclipse.equinox.p2.director -repository "${SRAC_P2_REPOSITORY:-file:$adapter_root/repository/target/repository}" -installIU org.srac.adapter.capella.feature.feature.group -consoleLog
 xvfb-run -a "$launcher" -vm "$JAVA_HOME/bin/java" -nosplash -application org.eclipse.equinox.p2.director -listInstalledRoots -consoleLog > "$test_root/results/installed-roots.txt"
 grep org.srac.adapter.capella.feature.feature.group "$test_root/results/installed-roots.txt"
 mkdir -p "$product/dropins"

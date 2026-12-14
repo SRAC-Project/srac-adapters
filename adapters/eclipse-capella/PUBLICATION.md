@@ -1,50 +1,49 @@
-# Capella publication readiness
+# Capella publication verification
 
-The Eclipse adapter is SRAC's next publication target, with Capella as its first safety-engineering integration. Publication remains pending actual product validation.
+Publisher names: Sudip Datta and Devashri Datta.
 
-## Verified baseline
+## Automated product installation passed
 
-The Tycho plug-in, feature and p2 build passed on JDK 17 at commit bd74465e72c9d0ca280d1a7362a5720835189b19:
-https://github.com/SRAC-Project/srac-adapters/actions/runs/49364158547
+On December 14, 2026, the feature was installed using the p2 director into the official Capella 7.0.1.202503211540 Linux x86_64 distribution with Java 17. The installed adapter version was 0.1.0.202612142212.
 
-Subsequent commits must pass their own CI. The workflow retains the installable p2 directory as a downloadable artifact. Extract the artifact before selecting Local in Help > Install New Software.
+Verification run: https://github.com/SRAC-Project/srac-adapters/actions/runs/49405884448
 
-## Product acceptance record (pending)
+The check launched a verification application in the actual Capella runtime and confirmed:
+- Feature installation and exporter class loading.
+- SRAC command and menu contribution registration.
+- Loading the published Capella 7.0.0 In-Flight Entertainment model without resource errors.
+- Exported SystemEngineering, SystemAnalysis, LogicalArchitecture and PhysicalArchitecture evidence.
+- Evidence JSON parsing, SHA-256 and byte-size agreement with its separate manifest.
+- No additional resources loaded during export and unchanged sample files.
 
-Record tester, date, exact Capella distribution/version, OS, Java version, adapter commit and artifact SHA-256.
+The run artifacts contain installation results, installed roots, evidence, manifest and download hashes. The verification application is excluded from the distributable feature.
 
-1. Install the extracted p2 repository into a disposable Capella installation, restart, and confirm the SRAC menu.
-2. Open a sanitized sample model with system, logical and physical architectures. Select a semantic EObject in Model Explorer and export to a fresh directory.
-3. Verify JSON parses, IDs and references match selected source elements, source URIs are preserved, and resource coverage reflects the active session.
-4. Hash the evidence file with SHA-256 and compare its bytes and size to the adjacent <evidence filename>.manifest.json.
-5. Exercise cross-resource unresolved proxies; ensure export does not load previously unloaded resources. Compare resource counts before and after.
-6. Export using manifest.json as the chosen evidence filename; verify evidence and manifest remain distinct.
-7. Exercise no selection, cancellation, an unwritable destination and the object limit. Record errors and partial coverage.
-8. Confirm model files and dirty flags are unchanged. Diagram edit-part selection is not yet guaranteed; use Model Explorer for acceptance.
-9. Uninstall and restart. Attach results and sanitized fixtures to the release review.
+Scope: automated installation and runtime export. Interactive native save-dialog behavior, diagram selection, uninstall/reinstall and customer-specific safety mappings are not covered. Only Linux with the named Capella distribution is claimed as tested.
 
-No actual Capella installation or model acceptance result has been recorded here.
+## Public update site
 
-## Public distribution
+https://srac-project.github.io/srac-adapters/eclipse-capella/
 
-After acceptance, publish the complete generated p2 directory at a stable HTTPS URL. Preserve existing site content if GitHub Pages is already used. Check content.jar/content.xml (or compressed equivalents), artifacts metadata, features and plugins from a clean client, then repeat installation using the public URL. A workflow artifact is downloadable but is not a p2 hosting endpoint.
+Versioned location: https://srac-project.github.io/srac-adapters/eclipse-capella/0.1.0/
 
-## Marketplace listing draft
+Hosted on the repository's gh-pages branch, with HTTPS enforced. Install with Help > Install New Software, select SRAC Capella Evidence Exporter and restart. The distribution feature ID is org.srac.adapter.capella.feature; its p2 installation unit is org.srac.adapter.capella.feature.feature.group.
 
-Name: SRAC Capella Evidence Exporter
+CI includes a separate installation check against the public URL. Consult the latest run for that check's result.
 
-Description: Exports source-authored evidence from loaded Capella/EMF resources into an adapter-local JSON profile, including identifiers, attributes, relationships, resource URIs and extraction provenance. Produces an unsigned SHA-256 integrity manifest. Runs locally without telemetry or credentials.
+## Marketplace metadata
 
-Category: Modeling / systems engineering (select the available matching category at submission).
+Solution: SRAC Capella Evidence Exporter
+Publisher: Sudip Datta and Devashri Datta
+Status: Alpha
+License: Apache-2.0
+Category: Modeling
+Market: Tools
+Java: 17 minimum
+Eclipse platform: 2023-03
+Tested product: Capella 7.0.1 on Linux/GTK
 
-License: Apache-2.0.
+Marketplace submission and moderation state must be verified from the submission receipt; preparing this file alone does not constitute submission.
 
-Support and source: https://github.com/SRAC-Project/srac-adapters
+## Evidence boundaries
 
-Feature ID: org.srac.adapter.capella.feature
-
-Update site URL and tested product versions: pending acceptance and hosting.
-
-Boundaries: does not assign safety criticality or ASIL, create or approve safety determinations, or claim a complete/atomic model snapshot. No official Eclipse or Capella endorsement is claimed.
-
-Submit the listing only after the hosted installation passes and the owner confirms public contact, branding and listing details. Authoritative SRAC schema mapping remains a separate conformance requirement.
+The adapter does not assign ASIL or safety criticality, create or approve safety determinations, or modify Capella models. It exports loaded resources only, without a complete or atomic model snapshot claim. The adapter-local profile does not claim canonical SRAC exchange conformance. Unsigned hashes establish integrity, not authenticity. No official Eclipse or Capella endorsement is claimed.

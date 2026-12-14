@@ -26,6 +26,18 @@ jobs:
         run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
       - name: Install and verify in Capella 7.0.1
         run: bash adapters/eclipse-capella/scripts/test-installation.sh
+      - name: Verify installation from public update site
+        env:
+          SRAC_TEST_SUFFIX: -hosted
+          SRAC_P2_REPOSITORY: https://srac-project.github.io/srac-adapters/eclipse-capella/
+        run: bash adapters/eclipse-capella/scripts/test-installation.sh
+      - name: Upload hosted installation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: srac-capella-hosted-installation-results
+          path: ${{ runner.temp }}/srac-capella-hosted/results/
+          if-no-files-found: warn
       - name: Upload Capella installation results
         if: always()
         uses: actions/upload-artifact@v4
