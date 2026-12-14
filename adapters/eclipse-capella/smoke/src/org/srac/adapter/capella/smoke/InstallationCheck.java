@@ -4,7 +4,7 @@ import java.lang.reflect.Method;
 import java.nio.file.*;
 import java.security.MessageDigest;
 import java.util.*;
-import org.eclipse.core.runtime.*;
+import org.eclipse.core.runtime.Platform;
 import org.eclipse.equinox.app.*;
 import org.eclipse.emf.common.util.URI;
 import org.eclipse.emf.ecore.*;
