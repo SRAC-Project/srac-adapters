@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +27,7 @@ import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.ecore.util.InternalEList;
 import org.eclipse.jface.dialogs.MessageDialog;
 import org.eclipse.swt.widgets.FileDialog;
 import org.eclipse.swt.widgets.Shell;
@@ -122,7 +124,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
                     break;
                 }
                 appendObject(root, resource, records, visited);
-                TreeIterator<EObject> iterator = root.eAllContents();
+                TreeIterator<EObject> iterator = EcoreUtil.getAllContents(root, false);
                 while (iterator.hasNext()) {
                     if (records.size() >= MAX_OBJECTS) {
                         truncated = true;
@@ -168,7 +170,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
                 "sha256", digest,
                 "sizeBytes", evidenceBytes.length)));
         manifest.put("integrityNote", "Digest detects byte changes; this unsigned manifest does not prove source authenticity or completeness.");
-        Path manifestPath = absoluteEvidence.resolveSibling("manifest.json");
+        Path manifestPath = absoluteEvidence.resolveSibling(absoluteEvidence.getFileName() + ".manifest.json");
         Files.writeString(manifestPath, toJson(manifest) + "\n", StandardCharsets.UTF_8);
         return new ExportResult(absoluteEvidence, manifestPath, records.size());
     }
@@ -201,7 +203,10 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
             Object value = object.eGet(reference, false);
             List<String> targets = new ArrayList<>();
             if (value instanceof Iterable<?>) {
-                for (Object target : (Iterable<?>) value) {
+                Iterator<?> targetsIterator = value instanceof InternalEList<?>
+                        ? ((InternalEList<?>) value).basicIterator() : ((Iterable<?>) value).iterator();
+                while (targetsIterator.hasNext()) {
+                    Object target = targetsIterator.next();
                     if (target instanceof EObject) {
                         targets.add(EcoreUtil.getURI((EObject) target).toString());
                     }

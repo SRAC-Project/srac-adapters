@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: SRAC Capella regression tests
+Bundle-SymbolicName: org.srac.adapter.capella.tests
+Bundle-Version: 0.1.0.qualifier
+Fragment-Host: org.srac.adapter.capella
+Bundle-RequiredExecutionEnvironment: JavaSE-17
+Require-Bundle: org.junit;bundle-version="[4.13.0,5.0.0)"
+

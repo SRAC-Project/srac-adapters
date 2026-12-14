@@ -9,6 +9,8 @@ on:
     paths:
       - "adapters/eclipse-capella/**"
       - ".github/workflows/eclipse-capella.yml"
+permissions:
+  contents: read
 jobs:
   tycho-build:
     runs-on: ubuntu-latest
@@ -21,3 +23,9 @@ jobs:
           cache: maven
       - name: Build plug-in, feature, and p2 repository
         run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
+      - name: Upload installable p2 repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: srac-capella-p2-${{ github.sha }}
+          path: adapters/eclipse-capella/repository/target/repository/
+          if-no-files-found: error
