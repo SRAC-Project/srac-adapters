@@ -8,7 +8,7 @@ A small Eclipse workbench plug-in that exports the currently loaded Capella/EMF 
 
 1. In Capella, open the project/model and select a semantic model element in the Model Explorer or a diagram.
 2. Choose **SRAC > Export SRAC evidence from Capella…**.
-3. Choose an output JSON file. The exporter writes evidence JSON and a SHA-256 manifest alongside it.
+3. Choose an output JSON file. The exporter writes evidence JSON and a SHA-256 manifest alongside it, named `<evidence filename>.manifest.json`.
 4. The selected element identifies the model/resource set to export. All resources already loaded in that resource set are traversed once.
 
 The export is a snapshot of resources loaded in the active session, not a guaranteed complete or atomic snapshot of every model fragment on disk. The coverage record makes this limitation explicit. Save the model in Capella before export if you need the current in-memory state represented.
@@ -50,3 +50,8 @@ The plug-in uses generic EMF APIs rather than linking to internal Capella implem
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+
+## Publication preparation
+
+See [PUBLICATION.md](PUBLICATION.md) for the actual Capella acceptance procedure, distribution steps and Marketplace listing draft. CI runs an EMF regression test for unresolved references and manifest integrity, then retains the installable p2 repository as an Actions artifact. Extract that artifact before installing from a local directory. CI is not an actual Capella product installation test.
