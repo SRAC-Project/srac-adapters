@@ -1,0 +1,13 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-Name: SRAC Capella Evidence Exporter
+Bundle-SymbolicName: org.srac.adapter.capella;singleton:=true
+Bundle-Version: 0.1.0.qualifier
+Bundle-Vendor: SRAC-Project
+Bundle-RequiredExecutionEnvironment: JavaSE-17
+Require-Bundle: org.eclipse.core.runtime,
+ org.eclipse.ui,
+ org.eclipse.jface,
+ org.eclipse.emf.common,
+ org.eclipse.emf.ecore
+Bundle-ActivationPolicy: lazy
