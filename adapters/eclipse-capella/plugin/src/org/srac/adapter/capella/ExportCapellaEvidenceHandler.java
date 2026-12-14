@@ -197,7 +197,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
             if (!object.eIsSet(reference)) {
                 continue;
             }
-            Object value = object.eGet(reference);
+            Object value = object.eGet(reference, false);
             List<String> targets = new ArrayList<>();
             if (value instanceof Iterable<?>) {
                 for (Object target : (Iterable<?>) value) {
