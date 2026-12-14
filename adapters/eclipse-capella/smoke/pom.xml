@@ -1,0 +1,1 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><parent><groupId>org.srac</groupId><artifactId>srac-capella-parent</artifactId><version>0.1.0-SNAPSHOT</version></parent><artifactId>org.srac.adapter.capella.smoke</artifactId><packaging>eclipse-plugin</packaging></project>

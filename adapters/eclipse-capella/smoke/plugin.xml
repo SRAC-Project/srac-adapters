@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin><extension point="org.eclipse.core.runtime.applications" id="verify"><application visible="false"><run class="org.srac.adapter.capella.smoke.InstallationCheck"/></application></extension></plugin>
