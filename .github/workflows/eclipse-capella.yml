@@ -1,0 +1,23 @@
+name: Eclipse Capella adapter
+on:
+  pull_request:
+    paths:
+      - "adapters/eclipse-capella/**"
+      - ".github/workflows/eclipse-capella.yml"
+  push:
+    branches: [main]
+    paths:
+      - "adapters/eclipse-capella/**"
+      - ".github/workflows/eclipse-capella.yml"
+jobs:
+  tycho-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build plug-in, feature, and p2 repository
+        run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
