@@ -23,7 +23,6 @@ import org.eclipse.emf.common.util.TreeIterator;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EReference;
-import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.resource.ResourceSet;
 import org.eclipse.emf.ecore.util.EcoreUtil;
@@ -104,6 +103,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         Set<EObject> visited = Collections.newSetFromMap(new IdentityHashMap<EObject, Boolean>());
         List<Object> resourceInventory = new ArrayList<>();
         boolean truncated = false;
+        int loadedResourceCount = 0;
 
         for (Resource resource : resources) {
             Map<String, Object> resourceInfo = new LinkedHashMap<>();
@@ -115,6 +115,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
             if (!resource.isLoaded()) {
                 continue;
             }
+            loadedResourceCount++;
             for (EObject root : resource.getContents()) {
                 if (records.size() >= MAX_OBJECTS) {
                     truncated = true;
@@ -147,7 +148,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         root.put("selectedElementUri", EcoreUtil.getURI(selected).toString());
         root.put("selectedElementType", selected.eClass().getName());
         root.put("resourceInventory", resourceInventory);
-        root.put("coverage", coverage(resources.size(), records.size(), truncated));
+        root.put("coverage", coverage(resourceInventory.size(), loadedResourceCount, records.size(), truncated));
         root.put("objects", records);
 
         byte[] evidenceBytes = (toJson(root) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -244,10 +245,11 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         return messages;
     }
 
-    private Map<String, Object> coverage(int resourceCount, int objectCount, boolean truncated) {
+    private Map<String, Object> coverage(int inspectedResourceCount, int loadedResourceCount, int objectCount, boolean truncated) {
         Map<String, Object> coverage = new LinkedHashMap<>();
         coverage.put("status", truncated ? "truncated" : "loaded-resource-snapshot");
-        coverage.put("loadedResourceCount", resourceCount);
+        coverage.put("inspectedResourceCount", inspectedResourceCount);
+        coverage.put("loadedResourceCount", loadedResourceCount);
         coverage.put("exportedObjectCount", objectCount);
         coverage.put("objectLimit", MAX_OBJECTS);
         coverage.put("scope", "Resources loaded in the selected EObject's EMF ResourceSet at extraction time.");
