@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feature id="org.srac.adapter.capella.feature" label="SRAC Capella Evidence Exporter" version="0.1.0.qualifier" provider-name="SRAC-Project">
+  <description url="https://github.com/SRAC-Project/srac-adapters/tree/main/adapters/eclipse-capella">Read-only export of loaded Capella/EMF engineering evidence to an SRAC adapter-local JSON profile.</description>
+  <license url="https://www.apache.org/licenses/LICENSE-2.0">Apache License, Version 2.0</license>
+  <plugin id="org.srac.adapter.capella" download-size="0" install-size="0" version="0.0.0" unpack="false"/>
+</feature>
