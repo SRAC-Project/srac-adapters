@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<plugin>
+  <extension point="org.eclipse.ui.commands"><command id="org.srac.adapter.capella.export" name="Export SRAC evidence from Capella"/></extension>
+  <extension point="org.eclipse.ui.handlers"><handler class="org.srac.adapter.capella.ExportCapellaEvidenceHandler" commandId="org.srac.adapter.capella.export"/></extension>
+  <extension point="org.eclipse.ui.menus">
+    <menuContribution locationURI="menu:org.eclipse.ui.main.menu?after=additions">
+      <menu id="org.srac.adapter.capella.menu" label="SRAC">
+        <command commandId="org.srac.adapter.capella.export" label="Export SRAC evidence from Capella…" style="push"/>
+      </menu>
+    </menuContribution>
+  </extension>
+</plugin>
