@@ -25,6 +25,16 @@ public static class NativeMenu {
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] public static extern IntPtr GetMenu(IntPtr window);
+    [DllImport("user32.dll")] public static extern uint GetMenuItemID(IntPtr menu, int index);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr command, IntPtr parameter);
+    [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr parent);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint command);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern int GetClassName(IntPtr window, StringBuilder text, int max);
     [DllImport("user32.dll")] public static extern IntPtr GetSubMenu(IntPtr menu, int index);
     [DllImport("user32.dll")] public static extern int GetMenuItemCount(IntPtr menu);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
@@ -62,6 +72,22 @@ function Click-NativeMenuItem($window, $menu, $index) {
     [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
+function Get-CapellaWindows($processId) {
+    $next = [NativeMenu]::GetTopWindow([IntPtr]::Zero)
+    for ($i = 0; $next -ne [IntPtr]::Zero -and $i -lt 500; $i++) {
+        $owner = [uint32]0
+        [void][NativeMenu]::GetWindowThreadProcessId($next, [ref]$owner)
+        if ($owner -eq $processId -and [NativeMenu]::IsWindowVisible($next)) {
+            $title = New-Object System.Text.StringBuilder 512
+            $class = New-Object System.Text.StringBuilder 128
+            [void][NativeMenu]::GetWindowText($next, $title, $title.Capacity)
+            [void][NativeMenu]::GetClassName($next, $class, $class.Capacity)
+            [pscustomobject]@{ Title = $title.ToString(); Class = $class.ToString(); Handle = $next }
+        }
+        $next = [NativeMenu]::GetWindow($next, 2)
+    }
+}
+
 $arguments = '-clean -nosplash -consoleLog -data "{0}" -vm "{1}" -vmargs "-Dsrac.gui.sample={2}" "-Dsrac.gui.results={3}"' -f $workspace, (Join-Path $env:JAVA_HOME 'bin/javaw.exe'), $sample, $results
 $capellaProcess = Start-Process -FilePath $capella.FullName -ArgumentList $arguments -PassThru
 try {
@@ -86,8 +112,17 @@ try {
     Start-Sleep -Milliseconds 750
     $submenu = [NativeMenu]::GetSubMenu($menu, $menuIndex)
     $exportIndex = Find-NativeMenuItem $submenu 'Export SRAC evidence from Capella'
+    $commandId = [NativeMenu]::GetMenuItemID($submenu, $exportIndex)
     Click-NativeMenuItem ([IntPtr]::Zero) $submenu $exportIndex
-    Write-Output "Clicked the native Capella export menu for $($selection[1]) in $($selection[2])"
+    $marker = Join-Path $results 'menu-command.txt'
+    Start-Sleep -Seconds 2
+    if (!(Test-Path -LiteralPath $marker) -and !(Test-Path -LiteralPath $failure)) {
+        if ($commandId -eq [uint32]::MaxValue -or
+            ![NativeMenu]::PostMessage($window, 0x111, [IntPtr]$commandId, [IntPtr]::Zero)) {
+            throw 'Windows refused to dispatch the native export menu command'
+        }
+    }
+    Write-Output "Activated the native Capella export menu for $($selection[1]) in $($selection[2])"
 
     $deadline = [DateTime]::UtcNow.AddMinutes(1)
     $dialog = $null
@@ -96,24 +131,18 @@ try {
         if (Test-Path -LiteralPath $failure) {
             throw (Get-Content -LiteralPath $failure -Raw)
         }
-        $seen = @($automationRoot.FindAll($children, $all) | ForEach-Object {
-            [pscustomobject]@{ Element = $_; Title = $_.Current.Name; ProcessId = $_.Current.ProcessId }
-        })
-        if (Test-Path -LiteralPath $selected) {
-            $actualProcessId = (Get-Content -LiteralPath $selected)[3]
-            $dialog = $seen | Where-Object {
-                $_.Title -eq 'Export SRAC Capella evidence' -and $_.ProcessId -eq $actualProcessId
-            } | Select-Object -First 1
-        }
+        $seen = @(Get-CapellaWindows $workbenchProcessId)
+        $dialog = $seen | Where-Object {
+            $_.Title -eq 'Export SRAC Capella evidence' -or ($_.Title -eq 'Save As' -and $_.Class -eq '#32770')
+        } | Select-Object -First 1
         if (!$dialog) { Start-Sleep -Milliseconds 500 }
     } until ($dialog -or $capellaProcess.HasExited -or [DateTime]::UtcNow -ge $deadline)
+    if (Test-Path -LiteralPath $marker) { Get-Content -LiteralPath $marker }
     if (!$dialog) {
-        if (Test-Path -LiteralPath $progress) { Get-Content -LiteralPath $progress }
-        if (Test-Path -LiteralPath $selected) { Get-Content -LiteralPath $selected }
-        $seen | Select-Object Title, ProcessId | Format-List
+        $seen | Format-List
         throw "Capella did not present the native SRAC Save dialog. Launcher exit status: $($capellaProcess.HasExited)"
     }
-    $dialog = $dialog.Element
+    $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($dialog.Handle)
     $nameCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1001')
     $saveCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1')
     $filename = $dialog.FindFirst($descendants, $nameCondition)
@@ -153,5 +182,8 @@ try {
     $workspaceLog = Join-Path $workspace '.metadata/.log'
     if (Test-Path -LiteralPath $workspaceLog) {
         Copy-Item -LiteralPath $workspaceLog -Destination (Join-Path $results 'windows-workbench.log')
+        if (!(Test-Path -LiteralPath (Join-Path $results 'gui-test-result.txt'))) {
+            Get-Content -LiteralPath $workspaceLog -Tail 60
+        }
     }
 }

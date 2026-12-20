@@ -152,6 +152,25 @@ public final class WorkbenchCheck implements IStartup {
                             + ". SRAC submenu: " + (srac == null ? "missing" : menuNames(srac.getMenu()))
                             + ". Command defined=" + command.isDefined() + ", enabled=" + command.isEnabled());
                 }
+                var service = window.getService(org.eclipse.ui.commands.ICommandService.class);
+                service.getCommand("org.srac.adapter.capella.export").addExecutionListener(
+                        new org.eclipse.core.commands.IExecutionListener() {
+                            @Override public void preExecute(String commandId,
+                                    org.eclipse.core.commands.ExecutionEvent event) {
+                                writeStage(output, "Command dispatched by the workbench");
+                            }
+                            @Override public void postExecuteSuccess(String commandId, Object result) {
+                                writeStage(output, "Command returned successfully");
+                            }
+                            @Override public void postExecuteFailure(String commandId,
+                                    org.eclipse.core.commands.ExecutionException failure) {
+                                report(output, failure);
+                            }
+                            @Override public void notHandled(String commandId,
+                                    org.eclipse.core.commands.NotHandledException failure) {
+                                report(output, failure);
+                            }
+                        });
                 Files.write(output.resolve("selected-element.txt"),
                         java.util.List.of(EcoreUtil.getURI(target).toString(), target.eClass().getName(), diagram,
                                 Long.toString(ProcessHandle.current().pid())));
@@ -202,6 +221,15 @@ public final class WorkbenchCheck implements IStartup {
             }
         }
         throw new NoSuchMethodException(receiver.getClass().getName() + "." + member);
+    }
+
+    private static void writeStage(Path output, String stage) {
+        try {
+            Files.writeString(output.resolve("menu-command.txt"), stage + System.lineSeparator(),
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (Exception failure) {
+            report(output, failure);
+        }
     }
 
     private static void report(Path output, Throwable failure) {
