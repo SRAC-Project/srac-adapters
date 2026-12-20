@@ -19,7 +19,7 @@ jobs:
       - name: Confirm the release build sources match PR 8
         shell: pwsh
         run: |
-          git fetch --depth=1 origin 731cf15ef57ea9167a2f2f2022cae004c2145557
+          git fetch --depth=1 origin ead915e57ce4f938146e879b831d152de31e7ea6
           git diff --exit-code FETCH_HEAD HEAD -- adapters/eclipse-capella/plugin adapters/eclipse-capella/feature adapters/eclipse-capella/repository
       - name: Build the candidate and the test-only workbench probe
         run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
