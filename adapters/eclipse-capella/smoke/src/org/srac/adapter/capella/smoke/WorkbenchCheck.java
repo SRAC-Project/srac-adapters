@@ -155,8 +155,7 @@ public final class WorkbenchCheck implements IStartup {
                 Files.write(output.resolve("selected-element.txt"),
                         java.util.List.of(EcoreUtil.getURI(target).toString(), target.eClass().getName(), diagram,
                                 Long.toString(ProcessHandle.current().pid())));
-                export.notifyListeners(SWT.Selection, new Event());
-                Files.writeString(output.resolve("menu-returned.txt"), "SRAC export menu action returned");
+
             } catch (Throwable failure) {
                 report(output, failure);
             }
