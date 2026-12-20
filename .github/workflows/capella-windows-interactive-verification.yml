@@ -1,0 +1,36 @@
+
+name: Capella Windows interactive verification
+on:
+  push:
+    branches: [test/capella-windows-workbench-pr-8]
+permissions:
+  contents: read
+jobs:
+  windows-workbench:
+    runs-on: windows-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Confirm the release build sources match PR 8
+        shell: pwsh
+        run: |
+          git fetch --depth=1 origin 731cf15ef57ea9167a2f2f2022cae004c2145557
+          git diff --exit-code FETCH_HEAD HEAD -- adapters/eclipse-capella/plugin adapters/eclipse-capella/feature adapters/eclipse-capella/repository
+      - name: Build the candidate and the test-only workbench probe
+        run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
+      - name: Install the candidate and prepare the official sample model
+        shell: pwsh
+        run: ./adapters/eclipse-capella/scripts/test-installation-windows.ps1
+      - name: Exercise the SRAC menu with a live diagram and native Save dialog
+        shell: powershell
+        run: ./adapters/eclipse-capella/scripts/test-menu-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capella-windows-interactive-results
+          path: ${{ runner.temp }}/srac-capella-windows/results/
