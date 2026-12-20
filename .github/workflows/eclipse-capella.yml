@@ -51,3 +51,26 @@ jobs:
           name: srac-capella-p2-${{ github.sha }}
           path: adapters/eclipse-capella/repository/target/repository/
           if-no-files-found: error
+
+  windows-capella:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build plug-in and run regression tests on Windows
+        run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
+      - name: Verify command registration and runtime export in Capella 7.0.1
+        shell: pwsh
+        run: ./adapters/eclipse-capella/scripts/test-installation-windows.ps1
+      - name: Upload Windows Capella installation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: srac-capella-windows-installation-results
+          path: ${{ runner.temp }}/srac-capella-windows/results/
+          if-no-files-found: warn
