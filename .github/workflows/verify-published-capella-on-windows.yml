@@ -1,0 +1,65 @@
+
+name: Verify the published Capella update site on Windows
+on:
+  push:
+    branches: [release/capella-202612200516]
+    paths: [.github/workflows/verify-published-capella-on-windows.yml]
+permissions:
+  contents: read
+jobs:
+  public-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Verify stable and versioned public p2 files against the merged build
+        run: |
+          python3 - <<'PY'
+          import hashlib, time, urllib.request
+          base = "https://srac-project.github.io/srac-adapters/eclipse-capella/"
+          version = "0.1.0.202612200516"
+          records = [["artifacts.jar","06c5d9c50dc80d98690819317a2cb908e83fede902bd6edbf044fff8b556d914"],["artifacts.xml.xz","3cf269446eafe851eaf94e2388d0184ecddd2ca58d2d7a75d6cdbef2d16b1986"],["content.jar","b260e8954429c7ce003ac3af253f3ae50d45563dd9c3738a9047327f8380d43a"],["content.xml.xz","6694744ad55d49341d61259cbecef2d16a6d0b982a4be083226d5beb12b1afa9"],["features/org.srac.adapter.capella.feature_0.1.0.202612200516.jar","fc84bc9278de8abb3ee90881cc828eee5ebbd99851d0434a6aa34f11cbc91c0a"],["p2.index","290059006e2d3bf1a09e7d088f408aa6dd347e7b75bd9629e33085387010d6e7"],["plugins/org.srac.adapter.capella_0.1.0.202612200516.jar","8d0bb0942cef0f17571120076bcb1394c99c4daf929182fe0869a248598db43d"]]
+          for attempt in range(16):
+              try:
+                  for url in (base, f"{base}{version}/"):
+                      with urllib.request.urlopen(url, timeout=10) as response:
+                          assert version.encode() in response.read(), f"Old landing page at {url}"
+                      for path, expected in records:
+                          with urllib.request.urlopen(url + path, timeout=10) as response:
+                              actual = hashlib.sha256(response.read()).hexdigest()
+                          assert actual == expected, f"{url}{path} has SHA-256 {actual}"
+                      print(f"PASS: All {len(records)} p2 files match the merged build at {url}", flush=True)
+                  break
+              except (OSError, AssertionError) as error:
+                  print(f"Attempt {attempt + 1}: {error}", flush=True)
+                  if attempt == 15:
+                      raise
+                  time.sleep(12)
+          PY
+  windows-workbench:
+    needs: public-files
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      SRAC_HOSTED_REPOSITORY: https://srac-project.github.io/srac-adapters/eclipse-capella/
+      SRAC_EXPECTED_CAPELLA_VERSION: "0.1.0.202612200516"
+      SRAC_EXPECTED_CAPELLA_BUNDLE_SHA256: "8d0bb0942cef0f17571120076bcb1394c99c4daf929182fe0869a248598db43d"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      - name: Build the Windows verification probe
+        run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
+      - name: Install the exact exporter from the public p2 site
+        shell: pwsh
+        run: ./adapters/eclipse-capella/scripts/test-installation-windows.ps1
+      - name: Export a live diagram selection through the native Save dialog
+        shell: powershell
+        run: ./adapters/eclipse-capella/scripts/test-menu-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-capella-windows-0.1.0.202612200516
+          path: ${{ runner.temp }}/srac-capella-windows/results/
