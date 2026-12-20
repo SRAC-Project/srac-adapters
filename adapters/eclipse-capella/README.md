@@ -32,7 +32,7 @@ This project targets the Eclipse 2023-03 platform used by Capella 7.0. Compatibi
 
 This first version uses the adapter-local profile `srac-capella-evidence/v1`; it is not a declaration of conformance to a published canonical SRAC schema. Values are transported as authored in the source model. Safety semantics must be mapped and approved by the responsible engineering authority in a later, explicitly configured mapping profile.
 
-The exporter retains raw attribute values and reference endpoints. It does not treat a feature name such as `safetyLevel`, `ASIL`, `criticality`, `approval` or `status` as authoritative without an approved mapping. A source model's existence, classification or traceability link is not itself an approved SRAC determination.
+The exporter retains raw attribute values and reference endpoints. Non-finite floating-point values are represented by the JSON strings `NaN`, `Infinity` or `-Infinity`. The manifest is published after the evidence. Consumers must verify its digest and byte count before using the evidence. It does not treat a feature name such as `safetyLevel`, `ASIL`, `criticality`, `approval` or `status` as authoritative without an approved mapping. A source model's existence, classification or traceability link is not itself an approved SRAC determination.
 
 ## Before production use
 
