@@ -145,42 +145,24 @@ try {
     $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($dialog.Handle)
     $nameCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1001')
     $saveCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1')
-    $filenameGroup = $dialog.FindFirst($descendants, $nameCondition)
+    $filename = $dialog.FindAll($descendants, $nameCondition) | Where-Object {
+        $_.Current.Name -like 'srac-capella-evidence*' -and !$_.Current.IsOffscreen
+    } | Select-Object -First 1
     $saveButton = $dialog.FindFirst($descendants, $saveCondition)
-    $editType = [System.Windows.Automation.ControlType]::Edit
-    $editCondition = [System.Windows.Automation.PropertyCondition]::new(
-        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $editType)
-    $filename = $null
-    if ($filenameGroup) {
-        $filename = if ($filenameGroup.Current.ControlType -eq $editType) { $filenameGroup } else {
-            $filenameGroup.FindFirst($descendants, $editCondition)
-        }
-    }
-    if (!$filename) {
-        $edits = @($dialog.FindAll($descendants, $editCondition) | Where-Object { !$_.Current.IsOffscreen })
-        $filename = $edits | Where-Object { $_.Current.Name -like '*file name*' } | Select-Object -First 1
-        if (!$filename -and $edits.Count -eq 1) { $filename = $edits[0] }
-    }
-    if (!$filename -or !$saveButton) {
-        $dialog.FindAll($descendants, $all) | ForEach-Object {
-            Write-Output "$($_.Current.AutomationId) $($_.Current.Name) $($_.Current.ControlType.ProgrammaticName)"
-        }
-        throw 'Could not locate the native file name and Save controls'
-    }
+    if (!$filename -or !$saveButton) { throw 'Could not locate the prefilled file name and Save controls' }
 
     [void][NativeMenu]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
-    $value = $null
-    if ($filename.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
-        $value.SetValue($evidence)
-    } else {
-        $bounds = $filename.Current.BoundingRectangle
-        if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native file name input is not visible' }
-        [void][NativeMenu]::SetCursorPos([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
-        [NativeMenu]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-        [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-        [System.Windows.Forms.Clipboard]::SetText($evidence)
-        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
-    }
+    $bounds = $filename.Current.BoundingRectangle
+    if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native file name input is not visible' }
+    [void][NativeMenu]::SetCursorPos([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+    [NativeMenu]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 250
+    [System.Windows.Forms.Clipboard]::SetText($evidence)
+    [System.Windows.Forms.SendKeys]::SendWait('^a')
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 400
+    Write-Output "Native file name control now reads: $($filename.Current.Name)"
     Write-Output 'Native Save dialog displayed and populated'
     $bounds = $saveButton.Current.BoundingRectangle
     if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native Save button is not visible' }
