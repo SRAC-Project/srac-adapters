@@ -5,7 +5,7 @@ $workspace = Join-Path $root 'gui-workspace'
 $sample = Join-Path $root 'sample'
 $capella = Get-ChildItem -LiteralPath (Join-Path $root 'product') -Recurse -File -Filter capella.exe | Select-Object -First 1
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 $automationRoot = [System.Windows.Automation.AutomationElement]::RootElement
 $children = [System.Windows.Automation.TreeScope]::Children
 $descendants = [System.Windows.Automation.TreeScope]::Descendants
@@ -145,17 +145,48 @@ try {
     $dialog = [System.Windows.Automation.AutomationElement]::FromHandle($dialog.Handle)
     $nameCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1001')
     $saveCondition = [System.Windows.Automation.PropertyCondition]::new($automationId, '1')
-    $filename = $dialog.FindFirst($descendants, $nameCondition)
+    $filenameGroup = $dialog.FindFirst($descendants, $nameCondition)
     $saveButton = $dialog.FindFirst($descendants, $saveCondition)
+    $editType = [System.Windows.Automation.ControlType]::Edit
+    $editCondition = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::ControlTypeProperty, $editType)
+    $filename = $null
+    if ($filenameGroup) {
+        $filename = if ($filenameGroup.Current.ControlType -eq $editType) { $filenameGroup } else {
+            $filenameGroup.FindFirst($descendants, $editCondition)
+        }
+    }
+    if (!$filename) {
+        $edits = @($dialog.FindAll($descendants, $editCondition) | Where-Object { !$_.Current.IsOffscreen })
+        $filename = $edits | Where-Object { $_.Current.Name -like '*file name*' } | Select-Object -First 1
+        if (!$filename -and $edits.Count -eq 1) { $filename = $edits[0] }
+    }
     if (!$filename -or !$saveButton) {
         $dialog.FindAll($descendants, $all) | ForEach-Object {
             Write-Output "$($_.Current.AutomationId) $($_.Current.Name) $($_.Current.ControlType.ProgrammaticName)"
         }
         throw 'Could not locate the native file name and Save controls'
     }
-    $filename.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($evidence)
+
+    [void][NativeMenu]::SetForegroundWindow([IntPtr]$dialog.Current.NativeWindowHandle)
+    $value = $null
+    if ($filename.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value)) {
+        $value.SetValue($evidence)
+    } else {
+        $bounds = $filename.Current.BoundingRectangle
+        if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native file name input is not visible' }
+        [void][NativeMenu]::SetCursorPos([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+        [NativeMenu]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        [System.Windows.Forms.Clipboard]::SetText($evidence)
+        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+    }
     Write-Output 'Native Save dialog displayed and populated'
-    $saveButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $bounds = $saveButton.Current.BoundingRectangle
+    if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native Save button is not visible' }
+    [void][NativeMenu]::SetCursorPos([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+    [NativeMenu]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     $deadline = [DateTime]::UtcNow.AddMinutes(1)
     while ((!(Test-Path -LiteralPath $manifest)) -and [DateTime]::UtcNow -lt $deadline) {
         if (Test-Path -LiteralPath $failure) { throw (Get-Content -LiteralPath $failure -Raw) }
