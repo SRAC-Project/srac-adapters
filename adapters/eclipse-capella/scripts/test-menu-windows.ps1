@@ -30,9 +30,12 @@ try {
         $seen = @($automationRoot.FindAll($children, $all) | ForEach-Object {
             [pscustomobject]@{ Element = $_; Title = $_.Current.Name; ProcessId = $_.Current.ProcessId }
         })
-        $dialog = $seen | Where-Object {
-            $_.Title -eq 'Export SRAC Capella evidence' -and $_.ProcessId -eq $capellaProcess.Id
-        } | Select-Object -First 1
+        if (Test-Path -LiteralPath $selected) {
+            $actualProcessId = (Get-Content -LiteralPath $selected)[3]
+            $dialog = $seen | Where-Object {
+                $_.Title -eq 'Export SRAC Capella evidence' -and $_.ProcessId -eq $actualProcessId
+            } | Select-Object -First 1
+        }
         if (!$dialog) { Start-Sleep -Milliseconds 500 }
     } until ($dialog -or $capellaProcess.HasExited -or [DateTime]::UtcNow -ge $deadline)
     if (!$dialog) {

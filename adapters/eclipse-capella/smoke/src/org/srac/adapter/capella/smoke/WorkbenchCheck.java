@@ -138,12 +138,23 @@ public final class WorkbenchCheck implements IStartup {
                     throw new IllegalStateException("The workbench did not publish the diagram edit-part selection: "
                             + selection);
                 }
-                MenuItem export = findMenu(window.getShell().getMenuBar(), "Export SRAC evidence from Capella");
+                Menu mainMenu = window.getShell().getMenuBar();
+                MenuItem srac = findMenu(mainMenu, "SRAC");
+                if (srac != null && srac.getMenu() != null) {
+                    srac.getMenu().notifyListeners(SWT.Show, new Event());
+                }
+                MenuItem export = findMenu(mainMenu, "Export SRAC evidence from Capella");
                 if (export == null || !export.isEnabled()) {
-                    throw new IllegalStateException("SRAC export menu item is missing or disabled");
+                    var commandService = window.getService(org.eclipse.ui.commands.ICommandService.class);
+                    var command = commandService.getCommand("org.srac.adapter.capella.export");
+                    throw new IllegalStateException("SRAC export menu item is "
+                            + (export == null ? "missing" : "disabled") + ". Main menu: " + menuNames(mainMenu)
+                            + ". SRAC submenu: " + (srac == null ? "missing" : menuNames(srac.getMenu()))
+                            + ". Command defined=" + command.isDefined() + ", enabled=" + command.isEnabled());
                 }
                 Files.write(output.resolve("selected-element.txt"),
-                        java.util.List.of(EcoreUtil.getURI(target).toString(), target.eClass().getName(), diagram));
+                        java.util.List.of(EcoreUtil.getURI(target).toString(), target.eClass().getName(), diagram,
+                                Long.toString(ProcessHandle.current().pid())));
                 export.notifyListeners(SWT.Selection, new Event());
                 Files.writeString(output.resolve("menu-returned.txt"), "SRAC export menu action returned");
             } catch (Throwable failure) {
@@ -155,6 +166,11 @@ public final class WorkbenchCheck implements IStartup {
     private static EObject reference(EObject object, String name) {
         return object.eClass().getEStructuralFeature(name) instanceof EReference reference
                 && object.eGet(reference, false) instanceof EObject value && !value.eIsProxy() ? value : null;
+    }
+
+    private static java.util.List<String> menuNames(Menu menu) {
+        return menu == null ? java.util.List.of() : java.util.Arrays.stream(menu.getItems())
+                .map(item -> item.getText() + (item.isEnabled() ? "" : " (disabled)")).toList();
     }
 
     private static MenuItem findMenu(Menu menu, String label) {

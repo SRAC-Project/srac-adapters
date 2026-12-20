@@ -24,6 +24,8 @@ jobs:
       - name: Build the candidate and the test-only workbench probe
         run: mvn -B -ntp clean verify -f adapters/eclipse-capella/pom.xml
       - name: Install the candidate and prepare the official sample model
+        env:
+          SRAC_GUI_ONLY: "true"
         shell: pwsh
         run: ./adapters/eclipse-capella/scripts/test-installation-windows.ps1
       - name: Exercise the SRAC menu with a live diagram and native Save dialog

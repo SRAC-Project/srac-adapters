@@ -51,6 +51,8 @@ $dropins = Join-Path $product 'dropins'
 New-Item -ItemType Directory -Path $dropins -Force | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $adapter 'smoke/target') -File -Filter 'org.srac.adapter.capella.smoke-*.jar' |
     Copy-Item -Destination $dropins
+if ($env:SRAC_GUI_ONLY -eq 'true') { return }
+
 $verifyArgs = @('-clean', '-application', 'org.srac.adapter.capella.smoke.verify')
 & $java "-Dsrac.sample=$($model.FullName)" "-Dsrac.results=$results" @launcherArgs @verifyArgs
 
