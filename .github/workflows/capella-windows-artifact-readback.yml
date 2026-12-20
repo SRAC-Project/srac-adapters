@@ -1,0 +1,50 @@
+
+name: Capella Windows export artifact readback
+on:
+  push:
+    branches: [test/capella-windows-workbench-pr-8]
+    paths: [.github/workflows/capella-windows-artifact-readback.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Download native Windows Save test output
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50583736181
+          name: capella-windows-interactive-results
+          path: results
+      - name: Compare the live diagram selection with the saved output
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path("results")
+          evidence = root / "windows-menu-export.json"
+          data = json.loads(evidence.read_bytes())
+          manifest = json.loads((root / "windows-menu-export.json.manifest.json").read_bytes())
+          uri, type_name, diagram, _ = (root / "selected-element.txt").read_text().splitlines()
+          digest = hashlib.sha256(evidence.read_bytes()).hexdigest()
+          entry = manifest["files"][0]
+          record = next((o for o in data["objects"] if o["artifactUri"] == uri), None)
+          checks = {
+              "expected diagram": diagram, "expected URI": uri, "actual URI": data["selectedElementUri"],
+              "expected type": type_name, "actual type": data["selectedElementType"],
+              "matching record": None if record is None else record["type"],
+              "source model URI": data["sourceModelUri"],
+              "record count": len(data["objects"]),
+              "manifest filename correct": entry["path"] == evidence.name,
+              "manifest length correct": entry["sizeBytes"] == evidence.stat().st_size,
+              "manifest digest correct": entry["sha256"] == digest,
+          }
+          print(json.dumps(checks, indent=2), flush=True)
+          assert entry["path"] == evidence.name
+          assert entry["sizeBytes"] == evidence.stat().st_size and entry["sha256"] == digest
+          assert data["selectedElementUri"] == uri and data["selectedElementType"] == type_name
+          assert record is not None and record["type"] == type_name
+          print("PASS: Windows native Save output matches the live diagram selection and manifest")
+          PY
