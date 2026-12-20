@@ -3,7 +3,9 @@ name: Verify the published Capella update site on Windows
 on:
   push:
     branches: [release/capella-202612200516]
-    paths: [.github/workflows/verify-published-capella-on-windows.yml]
+    paths:
+      - .github/workflows/verify-published-capella-on-windows.yml
+      - adapters/eclipse-capella/scripts/test-installation-windows.ps1
 permissions:
   contents: read
 jobs:

@@ -38,7 +38,10 @@ $repository = $env:SRAC_HOSTED_REPOSITORY
 $expectedVersion = $env:SRAC_EXPECTED_CAPELLA_VERSION
 $expectedHash = $env:SRAC_EXPECTED_CAPELLA_BUNDLE_SHA256
 if (![uri]::IsWellFormedUriString($repository, [UriKind]::Absolute) -or ([uri]$repository).Scheme -ne 'https' -or
-    $expectedVersion -notmatch '^0\.1\.0\.\d{12}
+    $expectedVersion -notmatch '^0\.1\.0\.\d{12}$' -or $expectedHash -notmatch '^[0-9a-f]{64}$') {
+    throw 'This verification requires a public HTTPS repository and the exact expected bundle version and hash'
+}
+Write-Output "Installing Capella exporter $expectedVersion from $repository"
 $workspace = Join-Path $root 'workspace'
 $launcherArgs = @('-jar', $launcher.FullName, '-install', $product, '-configuration', $configuration,
     '-data', $workspace, '-nosplash', '-consoleLog')
