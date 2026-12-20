@@ -67,6 +67,41 @@ public class ExportTest {
         }
     }
 
+    @Test public void exportKeepsTheSelectedObjectWhenDiagramResourcesWouldExhaustTheLimit() throws Exception {
+        EObject selected = numericModel(1.25d, 2.5f);
+        var semanticResource = selected.eResource();
+        var type = selected.eClass();
+        semanticResource.getContents().add(0, new DynamicEObjectImpl(type));
+        semanticResource.getContents().add(0, new DynamicEObjectImpl(type));
+
+        var diagram = new ResourceImpl(URI.createURI("sample.aird")) {
+            @Override public boolean isLoaded() { return true; }
+        };
+        diagram.getContents().add(new DynamicEObjectImpl(type));
+        diagram.getContents().add(new DynamicEObjectImpl(type));
+        var set = new ResourceSetImpl();
+        set.getResources().add(diagram);
+        set.getResources().add(semanticResource);
+
+        Path evidence = temp.getRoot().toPath().resolve("evidence.json");
+        Method export = ExportCapellaEvidenceHandler.class.getDeclaredMethod("export", EObject.class, Path.class,
+                int.class);
+        export.setAccessible(true);
+        export.invoke(new ExportCapellaEvidenceHandler(), selected, evidence, 2);
+        String selectedUri = org.eclipse.emf.ecore.util.EcoreUtil.getURI(selected).toString();
+        String json = Files.readString(evidence);
+        assertTrue(json.contains("\"selectedElementUri\":\"" + selectedUri + "\""));
+        String selectedRecord = "\"artifactUri\":\"" + selectedUri + "\"";
+        assertTrue(json.contains(selectedRecord));
+        assertEquals(json.indexOf(selectedRecord), json.lastIndexOf(selectedRecord));
+        assertTrue(json.contains("\"status\":\"truncated\""));
+        assertTrue(json.contains("\"inspectedResourceCount\":2"));
+        assertTrue(json.contains("\"loadedResourceCount\":2"));
+        assertTrue(json.contains("\"exportedObjectCount\":2"));
+        assertFalse(json.contains("\"artifactUri\":\"sample.aird#"));
+        assertManifestMatches(evidence, evidence.resolveSibling("evidence.json.manifest.json"));
+    }
+
     @Test public void exportReplacesEvidenceAndManifestTogether() throws Exception {
         EObject source = numericModel(1.25d, 2.5f);
         Path evidence = temp.getRoot().toPath().resolve("evidence.json");

@@ -78,7 +78,8 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
                     "Evidence exported.\nObjects: " + result.objectCount
                     + "\nEvidence: " + result.evidencePath
                     + "\nManifest: " + result.manifestPath
-                    + "\n\nCoverage is limited to resources loaded in the active EMF resource set.");
+                    + "\n\nCoverage is limited to resources loaded in the active EMF resource set."
+                    + (result.truncated ? "\nThe export reached the object limit and is partial." : ""));
         } catch (IOException | NoSuchAlgorithmException | RuntimeException ex) {
             MessageDialog.openError(shell, "SRAC Capella Export",
                     "Export failed: " + safeMessage(ex));
@@ -132,51 +133,55 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
 
     private ExportResult export(EObject selected, Path evidencePath)
             throws IOException, NoSuchAlgorithmException {
+        return export(selected, evidencePath, MAX_OBJECTS);
+    }
+
+    private ExportResult export(EObject selected, Path evidencePath, int objectLimit)
+            throws IOException, NoSuchAlgorithmException {
         Resource selectedResource = selected.eResource();
         ResourceSet resourceSet = selectedResource.getResourceSet();
         Set<Resource> resources = new LinkedHashSet<>();
+        resources.add(selectedResource);
         if (resourceSet != null) {
             resources.addAll(resourceSet.getResources());
         }
-        resources.add(selectedResource);
 
         List<Object> records = new ArrayList<>();
         Set<EObject> visited = Collections.newSetFromMap(new IdentityHashMap<EObject, Boolean>());
         List<Object> resourceInventory = new ArrayList<>();
-        boolean truncated = false;
         int loadedResourceCount = 0;
-
         for (Resource resource : resources) {
             Map<String, Object> resourceInfo = new LinkedHashMap<>();
             resourceInfo.put("uri", resource.getURI() == null ? null : resource.getURI().toString());
             resourceInfo.put("loaded", resource.isLoaded());
             resourceInfo.put("errors", diagnosticMessages(resource.getErrors()));
             resourceInventory.add(resourceInfo);
+            if (resource.isLoaded()) {
+                loadedResourceCount++;
+            }
+        }
 
+        // Reserve a slot for the user's selection before traversing large diagram resources.
+        if (selectedResource.isLoaded()) {
+            appendObject(selected, selectedResource, records, visited);
+        }
+        boolean truncated = false;
+        resourcesLoop:
+        for (Resource resource : resources) {
             if (!resource.isLoaded()) {
                 continue;
             }
-            loadedResourceCount++;
-            for (EObject root : resource.getContents()) {
-                if (records.size() >= MAX_OBJECTS) {
+            TreeIterator<EObject> iterator = EcoreUtil.getAllContents(resource, false);
+            while (iterator.hasNext()) {
+                EObject object = iterator.next();
+                if (visited.contains(object)) {
+                    continue;
+                }
+                if (records.size() >= objectLimit) {
                     truncated = true;
-                    break;
+                    break resourcesLoop;
                 }
-                appendObject(root, resource, records, visited);
-                TreeIterator<EObject> iterator = EcoreUtil.getAllContents(root, false);
-                while (iterator.hasNext()) {
-                    if (records.size() >= MAX_OBJECTS) {
-                        truncated = true;
-                        break;
-                    }
-                    appendObject(iterator.next(), resource, records, visited);
-                }
-                if (truncated) {
-                    break;
-                }
-            }
-            if (truncated) {
-                break;
+                appendObject(object, resource, records, visited);
             }
         }
 
@@ -189,7 +194,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         root.put("selectedElementUri", EcoreUtil.getURI(selected).toString());
         root.put("selectedElementType", selected.eClass().getName());
         root.put("resourceInventory", resourceInventory);
-        root.put("coverage", coverage(resourceInventory.size(), loadedResourceCount, records.size(), truncated));
+        root.put("coverage", coverage(resourceInventory.size(), loadedResourceCount, records.size(), objectLimit, truncated));
         root.put("objects", records);
 
         byte[] evidenceBytes = (toJson(root) + "\n").getBytes(StandardCharsets.UTF_8);
@@ -205,7 +210,7 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         manifest.put("integrityNote", "Digest detects byte changes; this unsigned manifest does not prove source authenticity or completeness.");
         Path manifestPath = absoluteEvidence.resolveSibling(absoluteEvidence.getFileName() + ".manifest.json");
         publishExport(absoluteEvidence, evidenceBytes, manifestPath, toJson(manifest) + "\n");
-        return new ExportResult(absoluteEvidence, manifestPath, records.size());
+        return new ExportResult(absoluteEvidence, manifestPath, records.size(), truncated);
     }
 
     private void publishExport(Path evidence, byte[] evidenceBytes, Path manifest, String manifestJson)
@@ -346,13 +351,14 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         return messages;
     }
 
-    private Map<String, Object> coverage(int inspectedResourceCount, int loadedResourceCount, int objectCount, boolean truncated) {
+    private Map<String, Object> coverage(int inspectedResourceCount, int loadedResourceCount, int objectCount,
+            int objectLimit, boolean truncated) {
         Map<String, Object> coverage = new LinkedHashMap<>();
         coverage.put("status", truncated ? "truncated" : "loaded-resource-snapshot");
         coverage.put("inspectedResourceCount", inspectedResourceCount);
         coverage.put("loadedResourceCount", loadedResourceCount);
         coverage.put("exportedObjectCount", objectCount);
-        coverage.put("objectLimit", MAX_OBJECTS);
+        coverage.put("objectLimit", objectLimit);
         coverage.put("scope", "Resources loaded in the selected EObject's EMF ResourceSet at extraction time.");
         coverage.put("completeModelClaim", false);
         coverage.put("atomicSnapshotClaim", false);
@@ -428,11 +434,13 @@ public final class ExportCapellaEvidenceHandler extends AbstractHandler {
         private final Path evidencePath;
         private final Path manifestPath;
         private final int objectCount;
+        private final boolean truncated;
 
-        private ExportResult(Path evidencePath, Path manifestPath, int objectCount) {
+        private ExportResult(Path evidencePath, Path manifestPath, int objectCount, boolean truncated) {
             this.evidencePath = evidencePath;
             this.manifestPath = manifestPath;
             this.objectCount = objectCount;
+            this.truncated = truncated;
         }
     }
 }
