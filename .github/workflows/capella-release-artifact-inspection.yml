@@ -1,0 +1,47 @@
+
+name: Inspect merged Capella release artifact
+on:
+  push:
+    branches: [release/capella-202612200516]
+    paths: [.github/workflows/capella-release-artifact-inspection.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the successful main build
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50585044952
+          name: srac-capella-p2-e3947fc5bf0cdc230e92b2cccfb8f2902e365fff
+          path: p2
+      - name: Validate p2 files and record the bytes for publication
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, pathlib, xml.etree.ElementTree as ET, zipfile
+          root = pathlib.Path("p2")
+          version = "0.1.0.202612200516"
+          feature_id = "org.srac.adapter.capella.feature"
+          bundle_id = "org.srac.adapter.capella"
+          names = {"p2.index", "content.jar", "content.xml.xz", "artifacts.jar", "artifacts.xml.xz",
+                   f"features/{feature_id}_{version}.jar", f"plugins/{bundle_id}_{version}.jar"}
+          found = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+          assert found == names, found
+          with zipfile.ZipFile(root / "content.jar") as rep:
+              units = ET.fromstring(rep.read("content.xml")).find("units")
+              assert any(unit.get("id") == f"{feature_id}.feature.group" and unit.get("version") == version
+                         for unit in units), "Expected installable unit version not found"
+          with zipfile.ZipFile(root / f"plugins/{bundle_id}_{version}.jar") as bundle:
+              mf = bundle.read("META-INF/MANIFEST.MF").decode()
+              assert f"Bundle-Version: {version}" in mf
+              assert "org/srac/adapter/capella/ExportCapellaEvidenceHandler.class" in bundle.namelist()
+          for name in sorted(names):
+              data = (root / name).read_bytes()
+              print("CAPELLA_RELEASE_BLOB " + json.dumps({"path": name, "sha256": hashlib.sha256(data).hexdigest(),
+                    "git": hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest(),
+                    "base64": base64.b64encode(data).decode()}))
+          PY
