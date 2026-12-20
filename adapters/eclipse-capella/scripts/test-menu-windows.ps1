@@ -164,15 +164,39 @@ try {
     Start-Sleep -Milliseconds 400
     Write-Output "Native file name control now reads: $($filename.Current.Name)"
     Write-Output 'Native Save dialog displayed and populated'
-    $bounds = $saveButton.Current.BoundingRectangle
-    if ($bounds.IsEmpty -or $bounds.Width -le 0) { throw 'Native Save button is not visible' }
-    [void][NativeMenu]::SetCursorPos([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
-    [NativeMenu]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-    [NativeMenu]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    # Press the dialog's default Save action while the filename field has focus.
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Seconds 2
+    $stillOpen = Get-CapellaWindows $workbenchProcessId | Where-Object {
+        $_.Title -eq 'Export SRAC Capella evidence' -or ($_.Title -eq 'Save As' -and $_.Class -eq '#32770')
+    } | Select-Object -First 1
+    if ($stillOpen) {
+        [void][NativeMenu]::SetForegroundWindow($stillOpen.Handle)
+        [System.Windows.Forms.SendKeys]::SendWait('%s')
+        Start-Sleep -Seconds 2
+        $stillOpen = Get-CapellaWindows $workbenchProcessId | Where-Object { $_.Handle -eq $stillOpen.Handle }
+        if ($stillOpen) {
+            [void][NativeMenu]::PostMessage($stillOpen.Handle, 0x111, [IntPtr]1, [IntPtr]::Zero)
+        }
+    }
     $deadline = [DateTime]::UtcNow.AddMinutes(1)
     while ((!(Test-Path -LiteralPath $manifest)) -and [DateTime]::UtcNow -lt $deadline) {
         if (Test-Path -LiteralPath $failure) { throw (Get-Content -LiteralPath $failure -Raw) }
         Start-Sleep -Milliseconds 250
+    }
+    if (!(Test-Path -LiteralPath $manifest)) {
+        if (Test-Path -LiteralPath $marker) { Get-Content -LiteralPath $marker }
+        $windows = @(Get-CapellaWindows $workbenchProcessId)
+        $windows | Format-List
+        foreach ($windowInfo in $windows) {
+            if ($windowInfo.Class -eq '#32770' -or $windowInfo.Title -like '*SRAC*') {
+                $element = [System.Windows.Automation.AutomationElement]::FromHandle($windowInfo.Handle)
+                $element.FindAll($descendants, $all) | ForEach-Object {
+                    if ($_.Current.Name) { Write-Output "$($_.Current.AutomationId) $($_.Current.Name)" }
+                }
+            }
+        }
+        throw 'The native Save action did not produce the evidence and manifest'
     }
     $expected = Get-Content -LiteralPath $selected
     $data = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
